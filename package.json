@@ -5,8 +5,8 @@
   "scripts": {
     "dev": "next dev -H localhost -p 3100",
     "build": "next build",
-    "start": "next start -H localhost -p 3100",
-    "start:render": "next start -H 0.0.0.0 -p $PORT",
+    "start": "next start -H \"$([ -n \"$RENDER\" ] && echo 0.0.0.0 || echo localhost)\" -p \"${PORT:-3100}\"",
+    "start:render": "npm start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
