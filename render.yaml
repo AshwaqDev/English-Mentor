@@ -1,0 +1,24 @@
+# Render Blueprint: New > Blueprint, pick this repo. Render asks for GEMINI_API_KEY.
+services:
+  - type: web
+    name: english-mentor
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start:render
+    healthCheckPath: /
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: MOCK_AI
+        value: "false"
+      - key: DAILY_MINUTES_PER_VISITOR
+        value: "20"
+      - key: DAILY_CALLS_SITE
+        value: "30"
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"

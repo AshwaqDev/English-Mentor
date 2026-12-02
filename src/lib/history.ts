@@ -1,0 +1,16 @@
+import type { Level } from "@/content/levels";
+import type { Report, Turn } from "./report-schema";
+
+// Local phase only: moves to a per-person database in production.
+export interface Saved { id: string; at: number; title: { ar: string; en: string }; turns: Turn[]; report: Report; demo: boolean; level?: Level }
+const KEY = "english-mentor:history";
+
+export function loadHistory(): Saved[] {
+  try { const v = JSON.parse(localStorage.getItem(KEY) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; }
+}
+export function saveHistory(item: Saved): Saved[] {
+  const all = [item, ...loadHistory()].slice(0, 30);
+  try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* storage full or blocked */ }
+  return all;
+}
+export function clearHistory() { try { localStorage.removeItem(KEY); } catch { /* blocked */ } }

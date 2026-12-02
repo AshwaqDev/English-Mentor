@@ -1,0 +1,77 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { levels } from "@/content/levels";
+import { lessons, roleplays } from "@/content/practice";
+import { POST as report } from "@/app/api/report/route";
+import { POST as session } from "@/app/api/session/route";
+import { resetUsageForTests } from "./server/usage";
+import { mentorPrompt, reportPrompt } from "./server/prompts";
+import { SpeechRecorder, fromBase64, toBase64 } from "./voice/pcm";
+
+afterEach(() => vi.unstubAllEnvs());
+const req = (path: string, body: BodyInit, origin = "http://localhost:3100") =>
+  new Request(`http://localhost:3100${path}`, { method: "POST", body, headers: { origin, host: "localhost:3100", "content-length": "500" } });
+const chunk = (v: number) => new Int16Array(640).fill(v);
+
+describe("audio", () => {
+  it("round-trips PCM", () => expect([...fromBase64(toBase64(Int16Array.of(0, -32768, 32767, 5)))]).toEqual([0, -32768, 32767, 5]));
+  it("drops long silence but keeps padding round speech", async () => {
+    const r = new SpeechRecorder(1e6);
+    for (let i = 0; i < 100; i++) r.push(chunk(0), 0);
+    expect(r.wav(16000)).toBeNull();
+    r.push(chunk(9), 0.5);
+    for (let i = 0; i < 100; i++) r.push(chunk(0), 0);
+    const wav = new DataView(await r.wav(16000)!.arrayBuffer());
+    expect(wav.byteLength).toBe(44 + (8 + 1 + 12) * 1280);
+    expect(wav.getUint32(40, true)).toBe(wav.byteLength - 44);
+  });
+  it("never exceeds its cap", () => {
+    const r = new SpeechRecorder(3000);
+    for (let i = 0; i < 50; i++) r.push(chunk(9), 0.5);
+    expect(r.wav(16000)!.size).toBeLessThanOrEqual(3044);
+  });
+});
+describe("content", () => {
+  it("puts every scenario and lesson step in the prompt", () => {
+    for (const p of roleplays) expect(mentorPrompt("roleplay", "beginner", p.id)).toContain(p.brief);
+    for (const p of lessons) for (const s of p.steps!) expect(mentorPrompt("guided", "native", p.id)).toContain(s);
+  });
+});
+describe("levels", () => {
+  it("gives each level its own mentor and report prompt", () => {
+    expect(new Set(levels.map((l) => mentorPrompt("free", l))).size).toBe(4);
+    expect(new Set(levels.map(reportPrompt)).size).toBe(4);
+  });
+});
+describe("api", () => {
+  it("rejects an unknown level", async () => { vi.stubEnv("MOCK_AI", "true"); expect((await session(req("/api/session", '{"mode":"free","level":"x"}'))).status).toBe(400); });
+  it("blocks other sites", async () => { vi.stubEnv("MOCK_AI", "true"); expect((await session(req("/api/session", '{"mode":"free","level":"beginner"}', "https://evil.test"))).status).toBe(403); });
+  it("caps each visitor and the whole site per day", async () => {
+    vi.stubEnv("MOCK_AI", "true"); vi.stubEnv("NODE_ENV", "production"); vi.stubEnv("DAILY_CALLS_SITE", "3"); resetUsageForTests();
+    const call = (ip: string) => { const r = req("/api/session", '{"mode":"free","level":"beginner"}'); r.headers.set("x-forwarded-for", `9.9.9.9, ${ip}`); return session(r); };
+    expect((await call("1.1.1.1")).status).toBe(200);
+    expect((await call("1.1.1.1")).status).toBe(200);
+    expect(await (await call("1.1.1.1")).json()).toEqual({ error: "limit" });
+    expect((await call("2.2.2.2")).status).toBe(200);
+    expect(await (await call("3.3.3.3")).json()).toEqual({ error: "site_limit" });
+    resetUsageForTests();
+  });
+  it("does not count rejected requests", async () => {
+    vi.stubEnv("MOCK_AI", "true"); vi.stubEnv("NODE_ENV", "production"); vi.stubEnv("DAILY_CALLS_SITE", "1"); resetUsageForTests();
+    expect((await session(req("/api/session", '{"mode":"roleplay","level":"beginner","practiceId":"x"}'))).status).toBe(400);
+    expect((await session(req("/api/session", '{"mode":"free","level":"beginner"}'))).status).toBe(200);
+    resetUsageForTests();
+  });
+  it("says when the key is missing", async () => { vi.stubEnv("MOCK_AI", ""); vi.stubEnv("GEMINI_API_KEY", ""); expect(await (await session(req("/api/session", '{"mode":"free","level":"beginner"}'))).json()).toEqual({ error: "no_key" }); });
+  it("rejects unknown scenarios and bad JSON", async () => {
+    vi.stubEnv("MOCK_AI", "true");
+    expect((await session(req("/api/session", '{"mode":"roleplay","level":"beginner","practiceId":"x"}'))).status).toBe(400);
+    expect((await session(req("/api/session", "{"))).status).toBe(400);
+  });
+  it("rejects reports without learner speech", async () => {
+    vi.stubEnv("MOCK_AI", "true");
+    const b = "x";
+    const body = `--${b}\r\nContent-Disposition: form-data; name="turns"\r\n\r\n[{"role":"mentor","text":"Hi"}]\r\n--${b}--\r\n`;
+    const r = new Request("http://localhost:3100/api/report", { method: "POST", body, headers: { origin: "http://localhost:3100", host: "localhost:3100", "content-length": "200", "content-type": `multipart/form-data; boundary=${b}` } });
+    expect((await report(r)).status).toBe(400);
+  });
+});
