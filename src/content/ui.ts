@@ -4,7 +4,10 @@ const ar = {
   beginner: "مبتدئ", intermediate: "متوسط", advanced: "متقدم", native: "مثل الناطقين بها",
   beginnerHint: "كلام بطيء وجمل قصيرة، وشرح القواعد بالعربي.", intermediateHint: "شرح بإنجليزي بسيط، مع عربي عند الحاجة.",
   advancedHint: "سرعة طبيعية، وشرح بالإنجليزي، وتحسين الصياغة.", nativeHint: "تعابير ونبرة وسرعة مثل المتحدث الأصلي.",
-  kind_grammar: "قاعدة", kind_phrasing: "صياغة", examples: "أمثلة",
+  kind_grammar: "قاعدة", whatWrong: "وش الخطأ", whyArabic: "ليش نغلط فيها كعرب", theRule: "القاعدة", quiz: "اختبر نفسك", showAnswer: "اعرض الجواب", answer: "الجواب",
+  speakingLevel: "مستواك في التحدث", progress: "تقدّمك", estimate: "تقدير تقريبي من الذكاء الاصطناعي حسب هذه المكالمة.", fromCalls: "حسب آخر مكالمة، مقارنة بالتي قبلها",
+  skill_grammar: "القواعد", skill_vocabulary: "المفردات", skill_fluency: "الطلاقة", skill_pronunciation: "النطق", notRated: "غير مقيّم", levelPath: "مستواك عبر المكالمات",
+  cefr_A1: "مبتدئ", cefr_A2: "أساسي", cefr_B1: "متوسط", cefr_B2: "فوق المتوسط", cefr_C1: "متقدم", cefr_C2: "متمكن", kind_phrasing: "صياغة", examples: "أمثلة",
   start: "ابدأ", history: "مكالماتك السابقة", clear: "امسح السجل", clearSure: "تأكيد مسح كل السجل", cancel: "إلغاء", back: "رجوع",
   privacy: "صوتك يُرسل إلى Google لإجراء المكالمة والتقرير. التطبيق لا يحفظ التسجيل، ويبقى التقرير والنص في هذا المتصفح.",
   connecting: "جاري الاتصال", reconnecting: "نعيد الاتصال", listening: "أسمعك، تكلّم", thinking: "نور تفكر", speaking: "نور تتكلم", mutedS: "الميكروفون مكتوم",
@@ -19,7 +22,7 @@ const ar = {
   lostNote: "انقطع الاتصال، وهذا تقرير ما تكلمناه.", noSpeech: "ما سمعنا كلامك في هذه المكالمة، فلا يوجد تقرير.",
   building: "نجهّز تقريرك", buildErr: "تعذّر تجهيز التقرير. تسجيل المكالمة ما زال في هذه الصفحة.", buildBusy: "خدمة Google مزدحمة الآن. انتظر دقيقة ثم جرّب مرة ثانية، وتسجيلك ما زال في هذه الصفحة.", retry: "جرّب مرة ثانية", leave: "تجاهل التقرير",
   report: "تقرير مكالمتك", demoReport: "تقرير تجريبي بمحتوى ثابت", strengths: "أحسنت في", corrections: "طريقة أفضل لقولها", said: "قلت", natural: "الأفضل", play: "استمع",
-  noMistakes: "ما لاحظنا أخطاء مهمة في هذه المكالمة.", pron: "ملاحظات النطق", pronNote: "ملاحظات تقديرية من الذكاء الاصطناعي.", next: "خطوتك القادمة", again: "مكالمة جديدة",
+  noMistakes: "ما لاحظنا أخطاء مهمة في هذه المكالمة.", pron: "ملاحظات النطق", pronNote: "ملاحظات تقديرية من الذكاء الاصطناعي.", again: "مكالمة جديدة",
 };
 const en: typeof ar = {
   switch: "العربية", title: "Speak English with Nour", sub: "Talk freely. If you get stuck, ask in Arabic.",
@@ -27,7 +30,10 @@ const en: typeof ar = {
   beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced", native: "Native-like",
   beginnerHint: "Slow, short sentences, with grammar explained in Arabic.", intermediateHint: "Explained in simple English, with Arabic when needed.",
   advancedHint: "Natural speed, explained in English, with better phrasing.", nativeHint: "Idioms, tone and speed of a native speaker.",
-  kind_grammar: "Grammar", kind_phrasing: "Phrasing", examples: "Examples",
+  kind_grammar: "Grammar", whatWrong: "What went wrong", whyArabic: "Why Arabic speakers do this", theRule: "The rule", quiz: "Test yourself", showAnswer: "Show answer", answer: "Answer",
+  speakingLevel: "Your speaking level", progress: "Your progress", estimate: "An AI estimate based on this call.", fromCalls: "From your latest call, compared with the one before",
+  skill_grammar: "Grammar", skill_vocabulary: "Vocabulary", skill_fluency: "Fluency", skill_pronunciation: "Pronunciation", notRated: "Not rated", levelPath: "Your level over calls",
+  cefr_A1: "Beginner", cefr_A2: "Elementary", cefr_B1: "Intermediate", cefr_B2: "Upper intermediate", cefr_C1: "Advanced", cefr_C2: "Proficient", kind_phrasing: "Phrasing", examples: "Examples",
   start: "Start", history: "Your past calls", clear: "Clear history", clearSure: "Confirm: clear all history", cancel: "Cancel", back: "Back",
   privacy: "Your voice is sent to Google for the call and the report. The app does not save the recording; the report and transcript stay in this browser.",
   connecting: "Connecting", reconnecting: "Reconnecting", listening: "Listening, go ahead", thinking: "Nour is thinking", speaking: "Nour is speaking", mutedS: "Microphone muted",
@@ -42,7 +48,7 @@ const en: typeof ar = {
   lostNote: "The connection dropped. This report covers what we talked about.", noSpeech: "We did not hear you on this call, so there is no report.",
   building: "Preparing your report", buildErr: "The report could not be created. Your recording is still held on this page.", buildBusy: "Google is busy right now. Wait a minute and try again; your recording is still held on this page.", retry: "Try again", leave: "Discard report",
   report: "Your call report", demoReport: "Demo report with fixed content", strengths: "What went well", corrections: "A better way to say it", said: "You said", natural: "More natural", play: "Listen",
-  noMistakes: "We noticed no important mistakes on this call.", pron: "Pronunciation notes", pronNote: "These are AI estimates.", next: "Your next step", again: "New call",
+  noMistakes: "We noticed no important mistakes on this call.", pron: "Pronunciation notes", pronNote: "These are AI estimates.", again: "New call",
 };
 export const ui = { ar, en };
 export type Lang = keyof typeof ui;

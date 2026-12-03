@@ -6,14 +6,17 @@ export const mockProvider: AiProvider = {
     await new Promise((r) => setTimeout(r, 900));
     return {
       summaryAr: "هذا تقرير تجريبي وليس تحليلًا لكلامك. سيظهر هنا ملخص مكالمتك الحقيقية.",
+      speaking: { cefr: "A2", grammar: 4, vocabulary: 5, fluency: 5, pronunciation: 6, noteAr: "تجريبي: أكثر ما يحدّ مستواك الآن هو أزمنة الأفعال." },
       strengthsAr: ["كمّلت المحادثة بالإنجليزي"],
       corrections: [
-        { said: "Yesterday I go to the market with my brother.", natural: "Yesterday I went to the market with my brother.", kind: "grammar", rule: "Past simple", pattern: "subject + past verb + finished time", examples: ["I visited my aunt last week.", "We ate at home yesterday."], tipAr: "مع yesterday نستخدم الماضي: go تصير went." },
-        { said: "I am agree with you.", natural: "I agree with you.", kind: "grammar", rule: "Verb vs. adjective", pattern: "subject + agree + with ...", examples: ["She agrees with the plan.", "Do you agree with me?"], tipAr: "كلمة agree فعل، فلا نضع قبلها am." },
+        { said: "Yesterday I go to the market with my brother.", natural: "Yesterday I went to the market with my brother.", kind: "grammar", rule: "Past simple", pattern: "subject + past verb + finished time",
+          mistakeAr: "استخدمت go وهو فعل مضارع، لكن الحدث صار أمس.", causeAr: "في العربية الكلمة «أمس» تكفي لتوضيح الزمن، لكن في الإنجليزية لازم الفعل نفسه يتغير.",
+          tipAr: "مع yesterday نستخدم الماضي البسيط: go تصير went.", examples: ["I visited my aunt last week.", "We ate at home yesterday."], quiz: { question: "Last night she ___ (watch) a movie.", answer: "watched" } },
+        { said: "I am agree with you.", natural: "I agree with you.", kind: "grammar", rule: "Verb vs. adjective", pattern: "subject + agree + with ...",
+          mistakeAr: "أضفت am قبل agree، لكن agree فعل وليس صفة.", causeAr: "نقول بالعربي «أنا موافق» فنترجم «موافق» كصفة ونضع am قبلها.",
+          tipAr: "الفعل agree لا يحتاج am قبله.", examples: ["She agrees with the plan.", "Do you agree with me?"], quiz: { question: "We ___ with your idea.", answer: "agree" } },
       ],
       pronunciation: [{ word: "people", hintAr: "أغلق شفتيك وأخرج هواء مع حرف p حتى لا يصير b." }],
-      nextPrompt: "Tell me three things you did last weekend.",
-      nextTipAr: "سجّل ثلاث جمل في الماضي اليوم وقلها بصوت عالٍ.",
     };
   },
 };

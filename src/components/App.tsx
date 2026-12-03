@@ -8,6 +8,8 @@ import { clearHistory, loadHistory, saveHistory, type Saved } from "@/lib/histor
 import { reportSchema } from "@/lib/report-schema";
 import CallView from "./CallView";
 import ReportView from "./ReportView";
+import { ProgressCard } from "./Speaking";
+import { progressFrom } from "@/lib/progress";
 
 type Notice = "noSpeech" | "err_lost" | null;
 
@@ -25,6 +27,7 @@ export default function App() {
   const [confirmClear, setConfirmClear] = useState(false);
   const job = useRef<AbortController | null>(null);
   const t = ui[lang];
+  const progress = progressFrom(history);
   const practiceId = mode === "free" ? undefined : pick[mode];
   const practice = findPractice(mode, practiceId);
   const title = { ar: practice?.ar ?? ui.ar.free, en: practice?.en ?? ui.en.free };
@@ -135,6 +138,8 @@ export default function App() {
               </div>
             )}
           </section>
+
+          {progress && <section className="mt-10"><ProgressCard p={progress} t={t} lang={lang} /></section>}
 
           {history.length > 0 && (
             <section className="mt-10">

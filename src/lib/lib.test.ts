@@ -4,10 +4,15 @@ import { lessons, roleplays } from "@/content/practice";
 import { POST as report } from "@/app/api/report/route";
 import { POST as session } from "@/app/api/session/route";
 import { resetUsageForTests } from "./server/usage";
+import { diffWords } from "./diff";
+import { progressFrom } from "./progress";
+import { reportSchema } from "./report-schema";
+import { mockProvider } from "./server/mock";
 import { mentorPrompt, reportPrompt } from "./server/prompts";
 import { SpeechRecorder, fromBase64, toBase64 } from "./voice/pcm";
 
 afterEach(() => vi.unstubAllEnvs());
+const mockReport = await mockProvider.createReport("beginner", [], null);
 const req = (path: string, body: BodyInit, origin = "http://localhost:3100") =>
   new Request(`http://localhost:3100${path}`, { method: "POST", body, headers: { origin, host: "localhost:3100", "content-length": "500" } });
 const chunk = (v: number) => new Int16Array(640).fill(v);
@@ -36,6 +41,29 @@ describe("content", () => {
     for (const p of lessons) for (const s of p.steps!) expect(mentorPrompt("guided", "native", p.id)).toContain(s);
   });
 });
+describe("report helpers", () => {
+  it("marks only the changed words", () => {
+    const d = diffWords("Yesterday I go to the market.", "Yesterday I went to the market.");
+    expect(d.said.filter((p) => p.changed).map((p) => p.text)).toEqual(["go"]);
+    expect(d.natural.filter((p) => p.changed).map((p) => p.text)).toEqual(["went"]);
+    expect(diffWords("I am agree with you.", "I agree with you.").said.filter((p) => p.changed).map((p) => p.text)).toEqual(["am"]);
+  });
+  it("tracks progress from rated, non-demo calls and ignores unrated skills", () => {
+    const s = (cefr: "A2" | "B1", g: number, f: number) => ({ cefr, grammar: g, vocabulary: 5, fluency: f, pronunciation: 5, noteAr: "" });
+    const item = (at: number, speaking?: ReturnType<typeof s>, demo = false) => ({ id: String(at), at, title: { ar: "", en: "" }, turns: [], demo,
+      report: { summaryAr: "", strengthsAr: [], corrections: [], pronunciation: [], ...(speaking ? { speaking } : {}) } });
+    expect(progressFrom([item(1)])).toBeNull();
+    const p = progressFrom([item(1, s("A2", 4, 5)), item(3, s("B1", 9, 9), true), item(2, s("B1", 6, 0)), item(0)])!;
+    expect(p.latest.cefr).toBe("B1");
+    expect(p.change.grammar).toBe(2);
+    expect(p.change.fluency).toBeNull();
+    expect(p.timeline.map((x) => x.cefr)).toEqual(["A2", "B1"]);
+  });
+  it("mock report matches the schema", async () => {
+    expect(() => reportSchema.parse(mockReport)).not.toThrow();
+  });
+});
+
 describe("levels", () => {
   it("gives each level its own mentor and report prompt", () => {
     expect(new Set(levels.map((l) => mentorPrompt("free", l))).size).toBe(4);

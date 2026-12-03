@@ -1,7 +1,10 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { Lang, Ui } from "@/content/ui";
+import { diffWords, type Piece } from "@/lib/diff";
 import type { Saved } from "@/lib/history";
+import type { StoredReport } from "@/lib/report-schema";
+import { SpeakingCard } from "./Speaking";
 
 export default function ReportView({ saved, t, lang, lost, onClose }: { saved: Saved; t: Ui; lang: Lang; lost: boolean; onClose: () => void }) {
   const r = saved.report;
@@ -16,6 +19,8 @@ export default function ReportView({ saved, t, lang, lost, onClose }: { saved: S
         <p dir="rtl" className="mt-3 text-lg">{r.summaryAr}</p>
       </div>
 
+      {r.speaking && <SpeakingCard s={r.speaking} t={t} title={t.speakingLevel} note={t.estimate} />}
+
       {r.strengthsAr.length > 0 && <section>
         <h2 className="font-bold">{t.strengths}</h2>
         {r.strengthsAr.map((s, i) => <p key={i} dir="rtl" className="mt-1">{s}</p>)}
@@ -24,27 +29,8 @@ export default function ReportView({ saved, t, lang, lost, onClose }: { saved: S
       <section>
         <h2 className="font-bold">{t.corrections}</h2>
         {!r.corrections.length && <p className="mt-1">{t.noMistakes}</p>}
-        <div className="mt-3 space-y-3">
-          {r.corrections.map((c, i) => (
-            <article key={i} className="rounded-2xl bg-card p-4">
-              <p className="text-xs text-soft">{t.said}</p>
-              <p dir="auto" className="text-soft">{c.said}</p>
-              <div className="mt-3 flex items-end justify-between gap-3">
-                <div className="min-w-0 flex-1"><p className="text-xs text-sea">{t.natural}</p><p dir="ltr" lang="en" className="text-lg font-medium">{c.natural}</p></div>
-                <Play text={c.natural} label={t.play} />
-              </div>
-              <div className="mt-3 border-t border-line pt-3">
-                {/* Reports saved before grammar rules existed have only tipAr. */}
-                {c.rule && <p className="font-bold">{t[`kind_${c.kind}`]}: <bdi dir="ltr" lang="en">{c.rule}</bdi></p>}
-                {c.pattern && <p dir="ltr" lang="en" className="mt-2 rounded-lg bg-paper px-3 py-2 text-sm">{c.pattern}</p>}
-                <p dir="rtl" className="mt-2">{c.tipAr}</p>
-                {c.examples?.length > 0 && <div className="mt-3">
-                  <p className="text-xs text-soft">{t.examples}</p>
-                  {c.examples.map((x, k) => <p key={k} dir="ltr" lang="en" className="mt-1">{x}</p>)}
-                </div>}
-              </div>
-            </article>
-          ))}
+        <div className="mt-3 space-y-4">
+          {r.corrections.map((c, i) => <Correction key={i} c={c} t={t} />)}
         </div>
       </section>
 
@@ -58,12 +44,6 @@ export default function ReportView({ saved, t, lang, lost, onClose }: { saved: S
         ))}
       </section>}
 
-      <section className="rounded-2xl bg-ink p-5 text-white">
-        <h2 className="font-bold">{t.next}</h2>
-        <p dir="rtl" className="mt-2">{r.nextTipAr}</p>
-        <p dir="ltr" lang="en" className="mt-3 text-lg font-medium text-sun">{r.nextPrompt}</p>
-      </section>
-
       <details>
         <summary className="min-h-11 cursor-pointer font-medium">{t.transcript}</summary>
         {saved.turns.map((x, i) => <p key={i} className="mt-2"><span className="text-xs text-soft">{x.role === "user" ? t.you : t.mentor}</span><span dir="auto" className="block">{x.text}</span></p>)}
@@ -71,6 +51,58 @@ export default function ReportView({ saved, t, lang, lost, onClose }: { saved: S
       <button onClick={onClose} className="min-h-14 w-full rounded-xl bg-sun font-bold">{t.again}</button>
     </main>
   );
+}
+
+function Correction({ c, t }: { c: StoredReport["corrections"][number]; t: Ui }) {
+  const d = diffWords(c.said, c.natural);
+  return (
+    <article className="rounded-2xl bg-card p-4">
+      <p className="text-xs text-soft">{t.said}</p>
+      <p dir="auto" className="text-soft"><Marked pieces={d.said} cls="text-rose line-through decoration-2" /></p>
+      <div className="mt-3 flex items-end justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs text-sea">{t.natural}</p>
+          <p dir="ltr" lang="en" className="text-lg font-medium"><Marked pieces={d.natural} cls="rounded bg-sea/15 px-0.5 text-sea" /></p>
+        </div>
+        <Play text={c.natural} label={t.play} />
+      </div>
+
+      <div className="mt-4 space-y-3 border-t border-line pt-3">
+        {c.mistakeAr && <Block title={t.whatWrong}><p dir="rtl">{c.mistakeAr}</p></Block>}
+        {c.causeAr && <Block title={t.whyArabic}><p dir="rtl">{c.causeAr}</p></Block>}
+        <Block title={c.kind === "phrasing" ? t.kind_phrasing : t.theRule}>
+          {c.rule && <p dir="ltr" lang="en" className="font-bold">{c.rule}</p>}
+          {c.pattern && <p dir="ltr" lang="en" className="mt-1 rounded-lg bg-paper px-3 py-2 text-sm">{c.pattern}</p>}
+          <p dir="rtl" className="mt-2">{c.tipAr}</p>
+        </Block>
+        {!!c.examples?.length && <Block title={t.examples}>
+          {c.examples.map((x, k) => <p key={k} dir="ltr" lang="en">{x}</p>)}
+        </Block>}
+        {c.quiz?.question && <Quiz q={c.quiz} t={t} />}
+      </div>
+    </article>
+  );
+}
+
+function Block({ title, children }: { title: string; children: React.ReactNode }) {
+  return <div><p className="text-xs font-medium text-soft">{title}</p><div className="mt-1">{children}</div></div>;
+}
+
+function Quiz({ q, t }: { q: { question: string; answer: string }; t: Ui }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="rounded-xl bg-sun/20 p-3">
+      <p className="text-xs font-medium">{t.quiz}</p>
+      <p dir="ltr" lang="en" className="mt-1 text-lg">{q.question}</p>
+      {open
+        ? <p className="mt-2">{t.answer}: <bdi dir="ltr" lang="en" className="font-bold text-sea">{q.answer}</bdi></p>
+        : <button onClick={() => setOpen(true)} className="mt-2 min-h-11 rounded-lg bg-card px-4 text-sm font-medium">{t.showAnswer}</button>}
+    </div>
+  );
+}
+
+function Marked({ pieces, cls }: { pieces: Piece[]; cls: string }) {
+  return <>{pieces.map((p, i) => <span key={i}>{i > 0 && " "}{p.changed ? <mark className={`bg-transparent ${cls}`}>{p.text}</mark> : p.text}</span>)}</>;
 }
 
 function Play({ text, label }: { text: string; label: string }) {
