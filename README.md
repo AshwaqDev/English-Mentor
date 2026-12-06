@@ -45,7 +45,7 @@ There is **no sign-in**: anyone with the link can use it, billed to your Gemini 
 
 Counts are in memory, so they reset when the free instance sleeps or redeploys.
 Change limits in Render > Environment. Also set a budget alert on the Google project behind your key.
-Free instances sleep after 15 idle minutes; the first visit then takes about a minute.
+Free instances sleep after 15 idle minutes; the first visit then takes about a minute. While the app is open, it pings `/api/ping` every 4 minutes so the server stays awake until someone taps Start.
 
 ## Not done yet
 

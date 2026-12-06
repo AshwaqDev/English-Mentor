@@ -1,4 +1,4 @@
-import { ApiError, GoogleGenAI, Modality } from "@google/genai";
+import { ApiError, EndSensitivity, GoogleGenAI, Modality } from "@google/genai";
 import { z } from "zod";
 import { CALL_SECONDS } from "../limits";
 import { reportSchema } from "../report-schema";
@@ -12,10 +12,16 @@ const reportModels = () => [...new Set(
   (process.env.GEMINI_REPORT_MODEL || "gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite").split(",").map((m) => m.trim()).filter(Boolean),
 )].slice(0, 3);
 
-const client = () => new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, httpOptions: { apiVersion: "v1beta" } });
+// Reused across requests so the HTTPS connection to Google stays warm.
+let cached: { key: string; ai: GoogleGenAI } | null = null;
+const client = () => {
+  const key = process.env.GEMINI_API_KEY ?? "";
+  if (cached?.key !== key) cached = { key, ai: new GoogleGenAI({ apiKey: key, httpOptions: { apiVersion: "v1beta" } }) };
+  return cached.ai;
+};
 
 export const geminiProvider: AiProvider = {
-  async createSession(systemInstruction) {
+  async createSession(systemInstruction, { pauseMs }) {
     const model = process.env.GEMINI_LIVE_MODEL || "gemini-3.8-live";
     const token = await client().authTokens.create({
       config: {
@@ -33,6 +39,9 @@ export const geminiProvider: AiProvider = {
             speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: process.env.GEMINI_VOICE || "Aoede" } } },
             inputAudioTranscription: {},
             outputAudioTranscription: {},
+            // Gemini's default ends a turn at the first short pause, so it talked over
+            // learners who stopped to think. Low sensitivity plus a per-level pause fixes that.
+            realtimeInputConfig: { automaticActivityDetection: { endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_LOW, silenceDurationMs: pauseMs } },
           },
         },
       },

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { levels } from "@/content/levels";
+import { levels, pauseMs } from "@/content/levels";
 import { findPractice } from "@/content/practice";
 import { fail, guard } from "@/lib/server/guard";
 import { mentorPrompt } from "@/lib/server/prompts";
@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   const usage = take("call", visitorKey(req));
   if (!usage.ok) return fail(usage.error, 429);
   try {
-    return Response.json(await getProvider().createSession(mentorPrompt(mode, level, practiceId)), { headers: { "Cache-Control": "no-store" } });
+    return Response.json(await getProvider().createSession(mentorPrompt(mode, level, practiceId), { pauseMs: pauseMs[level] }), { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     usage.release();
     console.error("session:", e instanceof Error ? e.message : "unknown error");

@@ -5,7 +5,7 @@ import { mockProvider } from "./mock";
 
 /** Swap AI vendors by adding another implementation of this interface. */
 export interface AiProvider {
-  createSession(systemPrompt: string): Promise<SessionGrant>;
+  createSession(systemPrompt: string, opts: { pauseMs: number }): Promise<SessionGrant>;
   createReport(level: Level, turns: Turn[], wav: Uint8Array | null): Promise<Report>;
 }
 export type SessionGrant = { provider: "gemini"; token: string; model: string } | { provider: "mock" };

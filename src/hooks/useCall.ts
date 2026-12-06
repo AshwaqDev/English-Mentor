@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Level } from "@/content/levels";
+import { pauseMs, type Level } from "@/content/levels";
 import type { Mode } from "@/content/practice";
 import { CALL_SECONDS, MAX_AUDIO_BYTES, RATE, START_CUE } from "@/lib/limits";
 import type { Turn } from "@/lib/report-schema";
@@ -82,10 +82,20 @@ export function useCall(onEnd: (r: CallResult) => void) {
     engine.onDrained = () => { if (statusRef.current === "speaking" && !generating.current) setStatus("listening"); };
 
     let ready = false;
+    // Ask for the token while the microphone prompt is still on screen.
+    const grant = fetch("/api/session", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode, level, practiceId }), signal: AbortSignal.timeout(20_000),
+    }).then(async (res) => {
+      const data = await res.json().catch(() => ({ error: "provider" }));
+      if (!res.ok) throw new Error(data.error ?? "provider");
+      return data as SessionGrant;
+    });
+    grant.catch(() => {}); // handled where it is awaited
     try {
-      let micState: MicState = "on";
-      try {
-        await engine.startMic((pcm, rms) => {
+      // Microphone permission and the Gemini connection run at the same time:
+      // the call can be ready by the time the learner taps Allow.
+      const micReady = engine.startMic((pcm, rms) => {
           if (l.ended || !ready) return;
           if (mutedRef.current) { setLevel(0); return; }
           setLevel(rms);
@@ -96,49 +106,47 @@ export function useCall(onEnd: (r: CallResult) => void) {
           if (rms > 0.015 && !engine.playing) {
             lastVoice.current = now; heard.current = true; quietSince.current = now; setQuiet(false);
             if (statusRef.current === "thinking") setStatus("listening");
-          } else if (heard.current && statusRef.current === "listening" && now - lastVoice.current > 700) {
+          } else if (heard.current && statusRef.current === "listening" && now - lastVoice.current > pauseMs[level]) {
             heard.current = false; setStatus("thinking");
           }
-        }, () => { setMic("off"); setLevel(0); l.voice?.endAudio(); });
-      } catch (e) {
+        }, () => { setMic("off"); setLevel(0); l.voice?.endAudio(); }).then((): MicState => "on", (e): MicState => {
         const n = e instanceof DOMException ? e.name : "";
-        micState = n === "NotAllowedError" || n === "SecurityError" ? "denied" : n === "NotReadableError" ? "busy" : "missing";
-      }
+        return n === "NotAllowedError" || n === "SecurityError" ? "denied" : n === "NotReadableError" ? "busy" : "missing";
+      });
+      const voiceReady = (async () => {
+        const data = await grant;
+        if (l.ended) return null;
+        l.demo = data.provider === "mock";
+        setDemo(l.demo);
+        const voice = await createVoice(data, {
+          onAudio: (pcm) => {
+            if (l.ended) return;
+            generating.current = true;
+            if (dropping.current) return;
+            heard.current = false; setQuiet(false); setStatus("speaking"); engine.play(pcm);
+          },
+          onText: (role, text) => { if (!l.ended && !(role === "mentor" && dropping.current)) addText(role, text); },
+          onInterrupted: () => { if (l.ended) return; generating.current = dropping.current = false; engine.flush(); setStatus("listening"); },
+          onGenerated: () => {
+            if (l.ended) return;
+            generating.current = dropping.current = false;
+            if (!engine.playing && statusRef.current === "speaking") setStatus("listening");
+          },
+          onReconnecting: () => { if (l.ended) return; generating.current = dropping.current = false; engine.flush(); setStatus("reconnecting"); },
+          onReady: () => { if (!l.ended) setStatus("listening"); },
+          onLost: () => finish(true),
+        });
+        if (l.ended) { voice.close(); return null; }
+        l.voice = voice;
+        await voice.connect();
+        return voice;
+      })();
+      voiceReady.catch(() => {}); // awaited below
+      const micState = await micReady;
       if (l.ended) return;
       setMic(micState);
-
-      const res = await fetch("/api/session", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, level, practiceId }), signal: AbortSignal.timeout(20_000),
-      });
-      const data = await res.json().catch(() => ({ error: "provider" }));
-      if (!res.ok) throw new Error(data.error ?? "provider");
-      if (l.ended) return;
-      l.demo = (data as SessionGrant).provider === "mock";
-      setDemo(l.demo);
-
-      const voice = await createVoice(data as SessionGrant, {
-        onAudio: (pcm) => {
-          if (l.ended) return;
-          generating.current = true;
-          if (dropping.current) return;
-          heard.current = false; setQuiet(false); setStatus("speaking"); engine.play(pcm);
-        },
-        onText: (role, text) => { if (!l.ended && !(role === "mentor" && dropping.current)) addText(role, text); },
-        onInterrupted: () => { if (l.ended) return; generating.current = dropping.current = false; engine.flush(); setStatus("listening"); },
-        onGenerated: () => {
-          if (l.ended) return;
-          generating.current = dropping.current = false;
-          if (!engine.playing && statusRef.current === "speaking") setStatus("listening");
-        },
-        onReconnecting: () => { if (l.ended) return; generating.current = dropping.current = false; engine.flush(); setStatus("reconnecting"); },
-        onReady: () => { if (!l.ended) setStatus("listening"); },
-        onLost: () => finish(true),
-      });
-      if (l.ended) { voice.close(); return; }
-      l.voice = voice;
-      await voice.connect();
-      if (l.ended) { voice.close(); return; }
+      const voice = await voiceReady;
+      if (!voice || l.ended) { voice?.close(); return; }
       ready = true;
       deadline.current = Date.now() + CALL_SECONDS * 1000;
       voice.sendText(START_CUE);

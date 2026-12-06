@@ -4,6 +4,7 @@ import { isLevel, levels, type Level } from "@/content/levels";
 import { findPractice, lessons, roleplays, type Mode } from "@/content/practice";
 import { ui, type Lang } from "@/content/ui";
 import { useCall, type CallResult } from "@/hooks/useCall";
+import { preloadVoice } from "@/lib/voice";
 import { clearHistory, loadHistory, saveHistory, type Saved } from "@/lib/history";
 import { reportSchema } from "@/lib/report-schema";
 import CallView from "./CallView";
@@ -36,6 +37,16 @@ export default function App() {
     setHistory(loadHistory());
     try { if (localStorage.getItem("english-mentor:lang") === "en") setLang("en"); const v = localStorage.getItem("english-mentor:level"); if (isLevel(v)) setLevel(v); } catch { /* blocked */ }
     return () => job.current?.abort();
+  }, []);
+  // Free Render instances sleep after 15 idle minutes. Keep it awake while the app is open,
+  // and wake it as soon as someone comes back to the tab.
+  useEffect(() => {
+    const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 1500));
+    idle(preloadVoice);
+    const ping = () => { if (!document.hidden) void fetch("/api/ping", { cache: "no-store" }).catch(() => {}); };
+    const timer = setInterval(ping, 4 * 60_000);
+    document.addEventListener("visibilitychange", ping);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", ping); };
   }, []);
   useEffect(() => { document.documentElement.lang = lang; document.documentElement.dir = lang === "ar" ? "rtl" : "ltr"; }, [lang]);
   // Warn before closing the tab would lose an unfinished report.
