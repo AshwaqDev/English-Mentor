@@ -10,7 +10,7 @@ import { expressionsFrom } from "@/lib/expressions";
 import { reportSchema } from "@/lib/report-schema";
 import CallView from "./CallView";
 import ReportView from "./ReportView";
-import { ExpressionsCard, ProgressCard } from "./Speaking";
+import Journey from "./Journey";
 import { progressFrom } from "@/lib/progress";
 
 type Notice = "noSpeech" | "err_lost" | null;
@@ -26,7 +26,7 @@ export default function App() {
   const [failed, setFailed] = useState<"error" | "busy" | "limit" | null>(null);
   const [lostNote, setLostNote] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
-  const [confirmClear, setConfirmClear] = useState(false);
+  const [page, setPage] = useState<"home" | "journey">("home");
   const job = useRef<AbortController | null>(null);
   const t = ui[lang];
   const progress = progressFrom(history);
@@ -113,7 +113,11 @@ export default function App() {
           </>)}
         </main>
       ) : open ? (
-        <ReportView saved={open} t={t} lang={lang} lost={lostNote} next={open.id === history[0]?.id ? expressions.active.map((e) => e.text) : []} onClose={() => { setOpen(null); setLostNote(false); }} />
+        <ReportView saved={open} t={t} lang={lang} lost={lostNote} next={open.id === history[0]?.id ? expressions.active.map((e) => e.text) : []} onClose={() => { setOpen(null); setLostNote(false); setPage("home"); }}
+          onBack={page === "journey" ? () => setOpen(null) : undefined} />
+      ) : page === "journey" ? (
+        <Journey history={history} progress={progress} expressions={expressions} t={t} lang={lang}
+          onOpen={setOpen} onClear={() => { clearHistory(); setHistory([]); }} onBack={() => setPage("home")} />
       ) : (
         <main className="flex flex-1 flex-col">
           <section className="pt-4 text-center">
@@ -153,26 +157,18 @@ export default function App() {
             )}
           </section>
 
-          {progress && <section className="mt-10"><ProgressCard p={progress} t={t} lang={lang} /></section>}
-          {(expressions.active.length > 0 || expressions.mastered.length > 0) && <section className="mt-6"><ExpressionsCard x={expressions} t={t} /></section>}
-
           {history.length > 0 && (
-            <section className="mt-10">
-              <h2 className="font-bold">{t.history}</h2>
-              <ul className="mt-2 max-h-72 divide-y divide-line overflow-y-auto">
-                {history.map((h) => (
-                  <li key={h.id}><button onClick={() => setOpen(h)} className="flex min-h-12 w-full items-center justify-between gap-4 text-start">
-                    <span>{h.title[lang]}</span><span className="text-sm text-soft">{date(h.at, lang)}</span>
-                  </button></li>
-                ))}
-              </ul>
-              <div className="mt-2 flex gap-4 text-sm">
-                {confirmClear ? (<>
-                  <button onClick={() => { clearHistory(); setHistory([]); setConfirmClear(false); }} className="min-h-11 font-medium text-rose">{t.clearSure}</button>
-                  <button onClick={() => setConfirmClear(false)} className="min-h-11 text-soft">{t.cancel}</button>
-                </>) : <button onClick={() => setConfirmClear(true)} className="min-h-11 text-soft underline">{t.clear}</button>}
-              </div>
-            </section>
+            <button onClick={() => setPage("journey")} className="mt-10 flex w-full items-center justify-between gap-4 rounded-2xl bg-card p-4 text-start">
+              <span>
+                <span className="block font-bold">📈 {t.journey}</span>
+                <span className="mt-1 flex flex-wrap gap-x-3 text-sm text-soft">
+                  {progress && <span>{t.levelChip} <b dir="ltr" className="text-ink">{progress.latest.cefr}</b></span>}
+                  <span>{t.tab_calls} <b className="text-ink">{history.length}</b></span>
+                  {expressions.active.length > 0 && <span>{t.tab_expr} <b className="text-ink">{expressions.active.length}</b></span>}
+                </span>
+              </span>
+              <span aria-hidden className="text-xl text-soft">{lang === "ar" ? "‹" : "›"}</span>
+            </button>
           )}
           <p className="mt-auto pt-10 text-center text-xs text-soft">{t.privacy}</p>
         </main>
@@ -180,5 +176,3 @@ export default function App() {
     </div>
   );
 }
-const date = (at: number, lang: Lang) =>
-  new Intl.DateTimeFormat(lang === "ar" ? "ar-u-ca-gregory-nu-latn" : "en", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(at);

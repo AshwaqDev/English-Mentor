@@ -6,13 +6,14 @@ import type { Saved } from "@/lib/history";
 import type { StoredReport, TargetResult, Upgrade } from "@/lib/report-schema";
 import { SpeakingCard } from "./Speaking";
 
-export default function ReportView({ saved, t, lang, lost, next, onClose }: { saved: Saved; t: Ui; lang: Lang; lost: boolean; next: string[]; onClose: () => void }) {
+export default function ReportView({ saved, t, lang, lost, next, onClose, onBack }: { saved: Saved; t: Ui; lang: Lang; lost: boolean; next: string[]; onClose: () => void; onBack?: () => void }) {
   const r = saved.report;
   useEffect(() => { window.scrollTo(0, 0); return () => window.speechSynthesis?.cancel(); }, []);
   const used = r.targets?.filter((x) => x.status !== "not_used").length ?? 0;
   return (
     <main className="space-y-8 pb-6">
       <div>
+        {onBack && <button onClick={onBack} className="mb-1 min-h-11 font-medium text-sea"><span aria-hidden>{lang === "ar" ? "→" : "←"}</span> {t.back}</button>}
         <p className="text-sm text-soft">{saved.title[lang]}{saved.level && ` · ${t[saved.level]}`}</p>
         <h1 className="text-2xl font-bold">{t.report}</h1>
         {saved.demo && <p className="mt-2 rounded-lg bg-sun/30 px-3 py-2 text-sm">{t.demoReport}</p>}
