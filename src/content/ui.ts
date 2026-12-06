@@ -22,6 +22,9 @@ const ar = {
   lostNote: "انقطع الاتصال، وهذا تقرير ما تكلمناه.", noSpeech: "ما سمعنا كلامك في هذه المكالمة، فلا يوجد تقرير.",
   building: "نجهّز تقريرك", buildErr: "تعذّر تجهيز التقرير. تسجيل المكالمة ما زال في هذه الصفحة.", buildBusy: "خدمة Google مزدحمة الآن. انتظر دقيقة ثم جرّب مرة ثانية، وتسجيلك ما زال في هذه الصفحة.", retry: "جرّب مرة ثانية", leave: "تجاهل التقرير",
   report: "تقرير مكالمتك", demoReport: "تقرير تجريبي بمحتوى ثابت", strengths: "أحسنت في", corrections: "طريقة أفضل لقولها", said: "قلت", natural: "الأفضل", play: "استمع",
+  upgrades: "ارفع مستوى كلامك", upgradesNote: "جملك هذي صحيحة، وهذي طريقة أطبع أو أقوى تقولها فيها.", upgraded: "بمستوى أعلى", expression: "التعبير الجديد",
+  targets: "تعابيرك المستهدفة", t_owned: "استخدمته بنفسك", t_prompted: "استخدمته بعد التذكير", t_not_used: "ما استخدمته هالمرة",
+  expressions: "تعابيرك", exprNote: "نور بتحاول تخليك تستخدمها في مكالمتك الجاية.", x_new: "جديد", x_practising: "تتدرب عليه", x_once: "استخدمته مرة، باقي مرة", mastered: "أتقنتها",
   noMistakes: "ما لاحظنا أخطاء مهمة في هذه المكالمة.", pron: "ملاحظات النطق", pronNote: "ملاحظات تقديرية من الذكاء الاصطناعي.", again: "مكالمة جديدة",
 };
 const en: typeof ar = {
@@ -48,6 +51,9 @@ const en: typeof ar = {
   lostNote: "The connection dropped. This report covers what we talked about.", noSpeech: "We did not hear you on this call, so there is no report.",
   building: "Preparing your report", buildErr: "The report could not be created. Your recording is still held on this page.", buildBusy: "Google is busy right now. Wait a minute and try again; your recording is still held on this page.", retry: "Try again", leave: "Discard report",
   report: "Your call report", demoReport: "Demo report with fixed content", strengths: "What went well", corrections: "A better way to say it", said: "You said", natural: "More natural", play: "Listen",
+  upgrades: "Level up your English", upgradesNote: "These sentences were correct. Here is a more natural or stronger way to say them.", upgraded: "Level up", expression: "New expression",
+  targets: "Your target expressions", t_owned: "Used it yourself", t_prompted: "Used it after a reminder", t_not_used: "Not used this time",
+  expressions: "Your expressions", exprNote: "Nour will look for chances for you to use these in your next call.", x_new: "New", x_practising: "Practising", x_once: "Used once, one more to go", mastered: "Mastered",
   noMistakes: "We noticed no important mistakes on this call.", pron: "Pronunciation notes", pronNote: "These are AI estimates.", again: "New call",
 };
 export const ui = { ar, en };

@@ -1,6 +1,7 @@
 import { isLevel } from "@/content/levels";
 import { MAX_AUDIO_BYTES } from "@/lib/limits";
-import { turnsSchema } from "@/lib/report-schema";
+import { targetsSchema, turnsSchema } from "@/lib/report-schema";
+import { cleanTargets, keepGivenTargets } from "@/lib/server/targets";
 import { fail, guard } from "@/lib/server/guard";
 import { ProviderBusyError } from "@/lib/server/errors";
 import { take, visitorKey } from "@/lib/server/usage";
@@ -24,10 +25,15 @@ export async function POST(req: Request) {
     const level = form?.get("level");
     if (!isLevel(level)) { usage.release(); return fail("bad_request", 400); }
     if (!turns.success || !turns.data.some((t) => t.role === "user")) { usage.release(); return fail("bad_request", 400); }
+    let rawTargets: unknown = [];
+    try { rawTargets = JSON.parse(String(form?.get("targets") ?? "[]")); } catch { /* handled below */ }
+    const parsedTargets = targetsSchema.safeParse(rawTargets);
+    if (!parsedTargets.success) { usage.release(); return fail("bad_request", 400); }
+    const targets = cleanTargets(parsedTargets.data);
     const audio = form?.get("audio");
     const wav = audio instanceof File && audio.size > 44 ? new Uint8Array(await audio.arrayBuffer()) : null;
     if (wav && wav.length > MAX_AUDIO_BYTES + 44) return fail("too_large", 413);
-    return Response.json(await getProvider().createReport(level, turns.data, wav), { headers: { "Cache-Control": "no-store" } });
+    return Response.json(keepGivenTargets(await getProvider().createReport(level, turns.data, wav, targets), targets), { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     usage.release();
     // Zod/JSON errors can contain report text, so log only the error type.

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { Lang, Ui } from "@/content/ui";
 import { diffWords, type Piece } from "@/lib/diff";
 import type { Saved } from "@/lib/history";
-import type { StoredReport } from "@/lib/report-schema";
+import type { StoredReport, TargetResult, Upgrade } from "@/lib/report-schema";
 import { SpeakingCard } from "./Speaking";
 
 export default function ReportView({ saved, t, lang, lost, onClose }: { saved: Saved; t: Ui; lang: Lang; lost: boolean; onClose: () => void }) {
@@ -26,6 +26,11 @@ export default function ReportView({ saved, t, lang, lost, onClose }: { saved: S
         {r.strengthsAr.map((s, i) => <p key={i} dir="rtl" className="mt-1">{s}</p>)}
       </section>}
 
+      {!!r.targets?.length && <section>
+        <h2 className="font-bold">{t.targets}</h2>
+        <ul className="mt-3 space-y-2">{r.targets.map((x, i) => <Target key={i} x={x} t={t} />)}</ul>
+      </section>}
+
       <section>
         <h2 className="font-bold">{t.corrections}</h2>
         {!r.corrections.length && <p className="mt-1">{t.noMistakes}</p>}
@@ -33,6 +38,12 @@ export default function ReportView({ saved, t, lang, lost, onClose }: { saved: S
           {r.corrections.map((c, i) => <Correction key={i} c={c} t={t} />)}
         </div>
       </section>
+
+      {!!r.upgrades?.length && <section>
+        <h2 className="font-bold">{t.upgrades}</h2>
+        <p className="text-sm text-soft">{t.upgradesNote}</p>
+        <div className="mt-3 space-y-4">{r.upgrades.map((u, i) => <UpgradeCard key={i} u={u} t={t} />)}</div>
+      </section>}
 
       {r.pronunciation.length > 0 && <section>
         <h2 className="font-bold">{t.pron}</h2>
@@ -81,6 +92,42 @@ function Correction({ c, t }: { c: StoredReport["corrections"][number]; t: Ui })
         {c.quiz?.question && <Quiz q={c.quiz} t={t} />}
       </div>
     </article>
+  );
+}
+
+function UpgradeCard({ u, t }: { u: Upgrade; t: Ui }) {
+  const d = diffWords(u.said, u.upgraded);
+  return (
+    <article className="rounded-2xl bg-card p-4">
+      <p className="text-xs text-soft">{t.said}</p>
+      <p dir="ltr" lang="en" className="text-soft">{u.said}</p>
+      <div className="mt-3 flex items-end justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs text-sea">{t.upgraded}</p>
+          <p dir="ltr" lang="en" className="text-lg font-medium"><Marked pieces={d.natural} cls="rounded bg-sea/15 px-0.5 text-sea" /></p>
+        </div>
+        <Play text={u.upgraded} label={t.play} />
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+        <span className="text-xs text-soft">{t.expression}</span>
+        <bdi dir="ltr" lang="en" className="rounded-lg bg-sun/30 px-2 py-0.5 font-bold">{u.expression}</bdi>
+        <span dir="ltr" className="rounded-md bg-paper px-1.5 text-xs font-medium">{u.cefr}</span>
+      </div>
+      {u.whyAr && <p dir="rtl" className="mt-2">{u.whyAr}</p>}
+    </article>
+  );
+}
+
+function Target({ x, t }: { x: TargetResult; t: Ui }) {
+  const tone = x.status === "owned" ? "bg-sea/15 text-sea" : x.status === "prompted" ? "bg-sun/30" : "bg-paper text-soft";
+  return (
+    <li className="rounded-2xl bg-card p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <bdi dir="ltr" lang="en" className="font-bold">{x.expression}</bdi>
+        <span className={`rounded-md px-2 py-0.5 text-sm font-medium ${tone}`}>{t[`t_${x.status}`]}</span>
+      </div>
+      {x.evidence && <p dir="ltr" lang="en" className="mt-1 text-sm text-soft">“{x.evidence}”</p>}
+    </li>
   );
 }
 

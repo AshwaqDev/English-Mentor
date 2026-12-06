@@ -2,7 +2,7 @@ import type { AiProvider } from "./provider";
 
 export const mockProvider: AiProvider = {
   async createSession() { return { provider: "mock" }; },
-  async createReport() {
+  async createReport(_level, _turns, _wav, targets) {
     await new Promise((r) => setTimeout(r, 900));
     return {
       summaryAr: "هذا تقرير تجريبي وليس تحليلًا لكلامك. سيظهر هنا ملخص مكالمتك الحقيقية.",
@@ -17,6 +17,11 @@ export const mockProvider: AiProvider = {
           tipAr: "الفعل agree لا يحتاج am قبله.", examples: ["She agrees with the plan.", "Do you agree with me?"], quiz: { question: "We ___ with your idea.", answer: "agree" } },
       ],
       pronunciation: [{ word: "people", hintAr: "أغلق شفتيك وأخرج هواء مع حرف p حتى لا يصير b." }],
+      upgrades: [
+        { said: "I was very tired after work.", upgraded: "I was totally worn out after work.", expression: "worn out", cefr: "B1", whyAr: "أقوى وأكثر طبيعية من very tired." },
+        { said: "The food was very good.", upgraded: "The food was delicious.", expression: "delicious", cefr: "A2", whyAr: "كلمة وحدة أدق من very good للأكل." },
+      ],
+      targets: targets.map((expression, i) => ({ expression, status: i === 0 ? "owned" as const : "not_used" as const, evidence: "" })),
     };
   },
 };

@@ -12,9 +12,9 @@ import type { SessionGrant, VoiceSession } from "@/lib/voice/types";
 export type Status = "idle" | "connecting" | "reconnecting" | "listening" | "thinking" | "speaking";
 export type CallError = "no_key" | "limit" | "site_limit" | "provider" | "network" | "lost" | "audio";
 export type MicState = "on" | "denied" | "missing" | "busy" | "off";
-export interface CallResult { level: Level; turns: Turn[]; audio: Blob | null; lost: boolean; demo: boolean }
+export interface CallResult { level: Level; targets: string[]; turns: Turn[]; audio: Blob | null; lost: boolean; demo: boolean }
 
-interface Live { level: Level; engine: AudioEngine; rec: SpeechRecorder; voice?: VoiceSession; demo: boolean; ended: boolean }
+interface Live { level: Level; targets: string[]; engine: AudioEngine; rec: SpeechRecorder; voice?: VoiceSession; demo: boolean; ended: boolean }
 
 export function useCall(onEnd: (r: CallResult) => void) {
   const [status, setStatusState] = useState<Status>("idle");
@@ -65,18 +65,18 @@ export function useCall(onEnd: (r: CallResult) => void) {
     l.engine.close();
     setStatus("idle");
     const clean = turnsRef.current.map((t) => ({ ...t, text: t.text.trim() })).filter((t) => t.text);
-    onEndRef.current({ level: l.level, turns: clean, audio: l.rec.wav(RATE), lost, demo: l.demo });
+    onEndRef.current({ level: l.level, targets: l.targets, turns: clean, audio: l.rec.wav(RATE), lost, demo: l.demo });
     l.rec.clear();
   }, [setStatus]);
 
-  const start = useCallback(async (mode: Mode, level: Level, practiceId?: string) => {
+  const start = useCallback(async (mode: Mode, level: Level, practiceId?: string, targets: string[] = []) => {
     if (live.current) return;
     setError(null); setMuted(false); mutedRef.current = false; setQuiet(false); setDemo(false);
     turnsRef.current = []; setTurns([]); setLeft(CALL_SECONDS); deadline.current = 0;
     generating.current = dropping.current = heard.current = false;
     let engine: AudioEngine;
     try { engine = new AudioEngine(); } catch { setError("audio"); return; }
-    const l: Live = { level, engine, rec: new SpeechRecorder(MAX_AUDIO_BYTES), demo: false, ended: false };
+    const l: Live = { level, targets, engine, rec: new SpeechRecorder(MAX_AUDIO_BYTES), demo: false, ended: false };
     live.current = l;
     setStatus("connecting");
     engine.onDrained = () => { if (statusRef.current === "speaking" && !generating.current) setStatus("listening"); };
@@ -85,7 +85,7 @@ export function useCall(onEnd: (r: CallResult) => void) {
     // Ask for the token while the microphone prompt is still on screen.
     const grant = fetch("/api/session", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode, level, practiceId }), signal: AbortSignal.timeout(20_000),
+      body: JSON.stringify({ mode, level, practiceId, targets }), signal: AbortSignal.timeout(20_000),
     }).then(async (res) => {
       const data = await res.json().catch(() => ({ error: "provider" }));
       if (!res.ok) throw new Error(data.error ?? "provider");

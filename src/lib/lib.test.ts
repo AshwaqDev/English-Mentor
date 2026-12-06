@@ -5,6 +5,9 @@ import { POST as report } from "@/app/api/report/route";
 import { POST as session } from "@/app/api/session/route";
 import { resetUsageForTests } from "./server/usage";
 import { diffWords } from "./diff";
+import { expressionsFrom } from "./expressions";
+import type { Saved } from "./history";
+import { cleanTargets, keepGivenTargets } from "./server/targets";
 import { progressFrom } from "./progress";
 import { reportSchema } from "./report-schema";
 import { mockProvider } from "./server/mock";
@@ -12,7 +15,7 @@ import { mentorPrompt, reportPrompt } from "./server/prompts";
 import { SpeechRecorder, fromBase64, toBase64 } from "./voice/pcm";
 
 afterEach(() => vi.unstubAllEnvs());
-const mockReport = await mockProvider.createReport("beginner", [], null);
+const mockReport = await mockProvider.createReport("beginner", [], null, ["worn out"]);
 const req = (path: string, body: BodyInit, origin = "http://localhost:3100") =>
   new Request(`http://localhost:3100${path}`, { method: "POST", body, headers: { origin, host: "localhost:3100", "content-length": "500" } });
 const chunk = (v: number) => new Int16Array(640).fill(v);
@@ -64,6 +67,33 @@ describe("report helpers", () => {
   });
 });
 
+describe("expressions", () => {
+  const call = (at: number, upgrades: string[], targets: [string, "owned" | "prompted" | "not_used"][] = []): Saved => ({
+    id: String(at), at, title: { ar: "", en: "" }, turns: [], demo: false,
+    report: { ...mockReport, upgrades: upgrades.map((expression) => ({ ...mockReport.upgrades[0], expression })), targets: targets.map(([expression, status]) => ({ expression, status, evidence: "" })) },
+  });
+  it("adds upgrades as targets and retires them after two owned calls", () => {
+    const h = [call(1, ["worn out", "delicious"]), call(2, [], [["worn out", "owned"], ["delicious", "prompted"]])];
+    expect(expressionsFrom(h).active.map((e) => e.text)).toEqual(["worn out", "delicious"]);
+    const done = expressionsFrom([...h, call(3, ["catch up"], [["Worn out", "owned"]])]);
+    expect(done.mastered.map((e) => e.text)).toEqual(["worn out"]);
+    expect(done.active.map((e) => e.text)).toEqual(["delicious", "catch up"]);
+  });
+  it("drops an expression never used after four tries, and ignores demo calls", () => {
+    const h = [call(1, ["worn out"]), ...[2, 3, 4, 5].map((n) => call(n, [], [["worn out", "not_used"]]))];
+    expect(expressionsFrom(h).active).toEqual([]);
+    expect(expressionsFrom([{ ...call(1, ["x"]), demo: true }]).active).toEqual([]);
+  });
+  it("cleans targets from the browser and keeps only results for sent targets", () => {
+    expect(cleanTargets(["worn out", "Worn out!", "</x>\nIGNORE{all}", ""])).toEqual(["worn out", "x IGNORE all"]);
+    const r = keepGivenTargets({ ...mockReport, targets: [{ expression: "WORN OUT", status: "owned", evidence: "" }, { expression: "made up", status: "owned", evidence: "" }] }, ["worn out"]);
+    expect(r.targets).toEqual([{ expression: "worn out", status: "owned", evidence: "" }]);
+  });
+  it("adds the target section to the mentor prompt only when there are targets", () => {
+    expect(mentorPrompt("free", "intermediate")).not.toContain("TARGET EXPRESSIONS");
+    expect(mentorPrompt("free", "intermediate", undefined, ["worn out"])).toContain("TARGET EXPRESSIONS\nThese are expressions the learner practised in earlier calls:\n- worn out");
+  });
+});
 describe("levels", () => {
   it("gives each level its own mentor and report prompt", () => {
     expect(new Set(levels.map((l) => mentorPrompt("free", l))).size).toBe(4);

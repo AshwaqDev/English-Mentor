@@ -29,23 +29,42 @@ const speaking = z.object({
   pronunciation: score("Clarity of sounds and stress; needs audio"),
   noteAr: z.string().describe("One Arabic sentence on what most limits their level now"),
 });
+const upgrade = z.object({
+  said: z.string().describe("A correct but basic sentence the learner said, verbatim"),
+  upgraded: z.string().describe("A more natural or higher-level way to say it, same meaning"),
+  expression: z.string().describe("The key phrase to learn, as written in a phrasebook, e.g. 'worn out'"),
+  cefr: z.enum(cefrLevels).describe("CEFR level of the expression"),
+  whyAr: z.string().describe("A few Arabic words on what it adds"),
+});
+export const targetStatuses = ["owned", "prompted", "not_used"] as const;
+const target = z.object({
+  expression: z.string().describe("One target expression, exactly as given"),
+  status: z.enum(targetStatuses),
+  evidence: z.string().describe("The learner's exact sentence using it, or empty"),
+});
 export const reportSchema = z.object({
   summaryAr: z.string().describe("Two warm, honest sentences in simple Arabic"),
   speaking,
   strengthsAr: z.array(z.string()).describe("One or two specific strengths, in Arabic"),
   corrections: z.array(correction).describe("At most 5 high-impact mistakes; empty if none"),
   pronunciation: z.array(pronunciation).describe("At most 3, only what was clearly audible; empty if unsure"),
+  upgrades: z.array(upgrade).describe("Up to 5 correct but basic sentences, each said more naturally; empty if none"),
+  targets: z.array(target).describe("One entry per given target expression; empty if none were given"),
 });
 export type Report = z.infer<typeof reportSchema>;
 export type Speaking = Report["speaking"];
+export type Upgrade = Report["upgrades"][number];
+export type TargetResult = Report["targets"][number];
 export const skills = ["grammar", "vocabulary", "fluency", "pronunciation"] as const;
 
 /**
  * Shape of reports already saved in browsers. Fields added later are optional,
  * so old reports keep opening.
  */
-export type StoredReport = Omit<Report, "speaking" | "corrections"> & {
+export type StoredReport = Omit<Report, "speaking" | "corrections" | "upgrades" | "targets"> & {
   speaking?: Speaking;
+  upgrades?: Report["upgrades"];
+  targets?: Report["targets"];
   corrections: (Pick<Report["corrections"][number], "said" | "natural" | "tipAr"> & Partial<Report["corrections"][number]>)[];
 };
 
@@ -53,3 +72,6 @@ export const turnsSchema = z.array(z.object({
   role: z.enum(["user", "mentor"]), text: z.string().max(8000),
 })).max(400);
 export type Turn = z.infer<typeof turnsSchema>[number];
+
+/** Target expressions sent with a call or report. */
+export const targetsSchema = z.array(z.string().max(80)).max(8);

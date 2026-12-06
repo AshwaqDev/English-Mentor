@@ -1,5 +1,6 @@
 "use client";
 import type { Lang, Ui } from "@/content/ui";
+import type { Expression, Expressions } from "@/lib/expressions";
 import type { Progress } from "@/lib/progress";
 import { skills, type Speaking } from "@/lib/report-schema";
 
@@ -58,6 +59,34 @@ export function ProgressCard({ p, t, lang }: { p: Progress; t: Ui; lang: Lang })
           </ol>
         </div>
       )}
+    </div>
+  );
+}
+
+const stateOf = (e: Expression) => e.owned > 0 ? "x_once" : e.tried > 0 ? "x_practising" : "x_new";
+
+/** Expressions Nour will bring up in the next call, and the ones already mastered. */
+export function ExpressionsCard({ x, t }: { x: Expressions; t: Ui }) {
+  return (
+    <div className="rounded-2xl bg-card p-5">
+      <h2 className="font-bold">{t.expressions}</h2>
+      {x.active.length > 0 && <>
+        <p className="mt-1 text-sm text-soft">{t.exprNote}</p>
+        <ul className="mt-3 space-y-2">
+          {x.active.map((e) => (
+            <li key={e.text} className="flex flex-wrap items-center justify-between gap-2">
+              <bdi dir="ltr" lang="en" className="font-medium">{e.text}</bdi>
+              <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${e.owned > 0 ? "bg-sea/15 text-sea" : e.tried > 0 ? "bg-sun/30" : "bg-paper text-soft"}`}>{t[stateOf(e)]}</span>
+            </li>
+          ))}
+        </ul>
+      </>}
+      {x.mastered.length > 0 && <div className="mt-4 border-t border-line pt-3">
+        <p className="text-sm font-medium">{t.mastered}</p>
+        <ul dir="ltr" className="mt-2 flex flex-wrap gap-2">
+          {x.mastered.map((e) => <li key={e.text} lang="en" className="rounded-lg bg-sea/15 px-2 py-0.5 text-sm text-sea">{e.text} ✓</li>)}
+        </ul>
+      </div>}
     </div>
   );
 }

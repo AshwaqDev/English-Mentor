@@ -6,10 +6,11 @@ import { ui, type Lang } from "@/content/ui";
 import { useCall, type CallResult } from "@/hooks/useCall";
 import { preloadVoice } from "@/lib/voice";
 import { clearHistory, loadHistory, saveHistory, type Saved } from "@/lib/history";
+import { expressionsFrom } from "@/lib/expressions";
 import { reportSchema } from "@/lib/report-schema";
 import CallView from "./CallView";
 import ReportView from "./ReportView";
-import { ProgressCard } from "./Speaking";
+import { ExpressionsCard, ProgressCard } from "./Speaking";
 import { progressFrom } from "@/lib/progress";
 
 type Notice = "noSpeech" | "err_lost" | null;
@@ -29,6 +30,7 @@ export default function App() {
   const job = useRef<AbortController | null>(null);
   const t = ui[lang];
   const progress = progressFrom(history);
+  const expressions = expressionsFrom(history);
   const practiceId = mode === "free" ? undefined : pick[mode];
   const practice = findPractice(mode, practiceId);
   const title = { ar: practice?.ar ?? ui.ar.free, en: practice?.en ?? ui.en.free };
@@ -65,6 +67,7 @@ export default function App() {
       const form = new FormData();
       form.set("turns", JSON.stringify(r.turns.slice(-400).map((x) => ({ ...x, text: x.text.slice(0, 8000) }))));
       form.set("level", r.level);
+      form.set("targets", JSON.stringify(r.targets));
       if (r.audio) form.set("audio", r.audio, "learner.wav");
       const res = await fetch("/api/report", { method: "POST", body: form, signal: ctl.signal });
       if (!res.ok) throw new Error(res.status === 503 ? "busy" : res.status === 429 ? "limit" : "report");
@@ -116,7 +119,7 @@ export default function App() {
           <section className="pt-4 text-center">
             <h1 className="text-3xl font-bold text-balance">{t.title}</h1>
             <p className="mt-2 text-soft">{t.sub}</p>
-            <button onClick={() => { setNotice(null); void call.start(mode, level, practiceId); }}
+            <button onClick={() => { setNotice(null); void call.start(mode, level, practiceId, expressions.active.map((e) => e.text)); }}
               className="orb mx-auto mt-8 grid size-44 place-items-center rounded-full bg-sun text-2xl font-bold shadow-[0_0_0_14px_#ffb23833] hover:shadow-[0_0_0_20px_#ffb23833] active:scale-95">{t.start}</button>
             {alertText && <p role="alert" className="mt-8 rounded-xl bg-card p-4 text-rose">{alertText}</p>}
           </section>
@@ -151,6 +154,7 @@ export default function App() {
           </section>
 
           {progress && <section className="mt-10"><ProgressCard p={progress} t={t} lang={lang} /></section>}
+          {(expressions.active.length > 0 || expressions.mastered.length > 0) && <section className="mt-6"><ExpressionsCard x={expressions} t={t} /></section>}
 
           {history.length > 0 && (
             <section className="mt-10">

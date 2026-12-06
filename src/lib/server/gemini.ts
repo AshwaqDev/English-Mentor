@@ -50,12 +50,12 @@ export const geminiProvider: AiProvider = {
     return { provider: "gemini", token: token.name, model };
   },
 
-  async createReport(level, turns, wav) {
+  async createReport(level, turns, wav, targets) {
     const transcript = turns.map((t) => `${t.role === "user" ? "LEARNER" : "MENTOR"}: ${t.text}`).join("\n");
     const request = (model: string) => client().models.generateContent({
       model,
       contents: [{ role: "user", parts: [
-        { text: `<transcript>\n${transcript}\n</transcript>\n${wav ? "Learner audio follows." : "No audio available."}` },
+        { text: `<target_expressions>\n${targets.map((x) => `- ${x}`).join("\n") || "(none)"}\n</target_expressions>\n<transcript>\n${transcript}\n</transcript>\n${wav ? "Learner audio follows." : "No audio available."}` },
         ...(wav ? [{ inlineData: { mimeType: "audio/wav", data: Buffer.from(wav).toString("base64") } }] : []),
       ] }],
       config: {
