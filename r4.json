@@ -1,0 +1,70 @@
+{
+  "takeawayAr": "مع yesterday استخدم الفعل بصيغة الماضي مثل went و bought",
+  "summaryAr": "لقد تحدثت بشكل جيد وقمت بتصحيح نفسك عندما نبهك المدرب. تحتاج فقط للتركيز على استخدام الزمن الماضي مع الكلمات الدالة عليه.",
+  "speaking": {
+    "cefr": "A2",
+    "grammar": 5,
+    "vocabulary": 5,
+    "fluency": 6,
+    "pronunciation": 0,
+    "noteAr": "ما يحد من مستواك الآن هو تكرار استخدام الفعل المضارع عند التحدث عن أحداث انتهت في الماضي."
+  },
+  "strengthsAr": [
+    "تجاوبك سريع وقدرتك على تكرار التصحيح ممتازة."
+  ],
+  "corrections": [
+    {
+      "said": "Yesterday I go to the market with my brother.",
+      "natural": "Yesterday I went to the market with my brother.",
+      "kind": "grammar",
+      "rule": "Past simple",
+      "pattern": "subject + past verb + past time",
+      "mistakeAr": "استخدمت go بصيغة المضارع، والصواب استخدام صيغة الماضي went لأن الحدث وقع بالأمس.",
+      "causeAr": "أحياناً نترجم الأفكار سريعاً وننسى تحويل الفعل إلى الماضي في الجمل الإنجليزية.",
+      "tipAr": "عندما تتحدث عن وقت انتهى في الماضي مثل yesterday، يجب أن تحول الفعل الرئيسي إلى صيغة الماضي.",
+      "examples": [
+        "Yesterday I played tennis.",
+        "She visited her friend last week."
+      ],
+      "quiz": {
+        "question": "Last night I ___ to the cinema with my family. (go)",
+        "answer": "went"
+      }
+    },
+    {
+      "said": "We buy vegetables and I was very tired after.",
+      "natural": "We bought vegetables and I was very tired after.",
+      "kind": "grammar",
+      "rule": "Past simple",
+      "pattern": "subject + past verb",
+      "mistakeAr": "استخدمت buy بصيغة المضارع، والصواب bought لأن الحديث يدور عن سوق الأمس.",
+      "causeAr": "التركيز على المعنى ينسينا أحياناً تغيير أزمنة الأفعال في وسط القصة.",
+      "tipAr": "إذا بدأت قصتك في الزمن الماضي، يجب أن تبقى كل الأفعال الرئيسية المتعلقة بالقصة في الماضي.",
+      "examples": [
+        "We bought a new car last month.",
+        "They bought some fruit from the shop."
+      ],
+      "quiz": {
+        "question": "We ___ some bread from the bakery this morning. (buy)",
+        "answer": "bought"
+      }
+    }
+  ],
+  "pronunciation": [],
+  "upgrades": [
+    {
+      "said": "I was very tired after.",
+      "upgraded": "I was completely worn out afterwards.",
+      "expression": "worn out",
+      "cefr": "B1",
+      "whyAr": "تعبير شائع جداً وقوي لوصف التعب الشديد بدلاً من very tired"
+    }
+  ],
+  "targets": [
+    {
+      "expression": "worn out",
+      "status": "not_used",
+      "evidence": ""
+    }
+  ]
+}

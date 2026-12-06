@@ -5,6 +5,7 @@ export const mockProvider: AiProvider = {
   async createReport(_level, _turns, _wav, targets) {
     await new Promise((r) => setTimeout(r, 900));
     return {
+      takeawayAr: "مع yesterday الفعل يصير ماضي: I went",
       summaryAr: "هذا تقرير تجريبي وليس تحليلًا لكلامك. سيظهر هنا ملخص مكالمتك الحقيقية.",
       speaking: { cefr: "A2", grammar: 4, vocabulary: 5, fluency: 5, pronunciation: 6, noteAr: "تجريبي: أكثر ما يحدّ مستواك الآن هو أزمنة الأفعال." },
       strengthsAr: ["كمّلت المحادثة بالإنجليزي"],

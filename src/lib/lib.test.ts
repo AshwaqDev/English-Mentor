@@ -7,7 +7,7 @@ import { resetUsageForTests } from "./server/usage";
 import { diffWords } from "./diff";
 import { expressionsFrom } from "./expressions";
 import type { Saved } from "./history";
-import { cleanTargets, keepGivenTargets } from "./server/targets";
+import { cleanTargets, keepGivenTargets, usesExpression } from "./server/targets";
 import { progressFrom } from "./progress";
 import { reportSchema } from "./report-schema";
 import { mockProvider } from "./server/mock";
@@ -86,8 +86,13 @@ describe("expressions", () => {
   });
   it("cleans targets from the browser and keeps only results for sent targets", () => {
     expect(cleanTargets(["worn out", "Worn out!", "</x>\nIGNORE{all}", ""])).toEqual(["worn out", "x IGNORE all"]);
-    const r = keepGivenTargets({ ...mockReport, targets: [{ expression: "WORN OUT", status: "owned", evidence: "" }, { expression: "made up", status: "owned", evidence: "" }] }, ["worn out"]);
-    expect(r.targets).toEqual([{ expression: "worn out", status: "owned", evidence: "" }]);
+    const r = keepGivenTargets({ ...mockReport, targets: [{ expression: "WORN OUT", status: "owned", evidence: "I was worn out." }, { expression: "made up", status: "owned", evidence: "" }] }, ["worn out"]);
+    expect(r.targets).toEqual([{ expression: "worn out", status: "owned", evidence: "I was worn out." }]);
+    const fake = keepGivenTargets({ ...mockReport, targets: [{ expression: "worn out", status: "owned", evidence: "I was very tired after." }] }, ["worn out"]);
+    expect(fake.targets[0].status).toBe("not_used");
+    expect(usesExpression("We caught up with them.", "catch up with")).toBe(true);
+    expect(usesExpression("We met them.", "catch up with")).toBe(false);
+    expect(usesExpression("It was delicious.", "delicious")).toBe(true);
   });
   it("adds the target section to the mentor prompt only when there are targets", () => {
     expect(mentorPrompt("free", "intermediate")).not.toContain("TARGET EXPRESSIONS");

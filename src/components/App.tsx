@@ -113,7 +113,7 @@ export default function App() {
           </>)}
         </main>
       ) : open ? (
-        <ReportView saved={open} t={t} lang={lang} lost={lostNote} onClose={() => { setOpen(null); setLostNote(false); }} />
+        <ReportView saved={open} t={t} lang={lang} lost={lostNote} next={open.id === history[0]?.id ? expressions.active.map((e) => e.text) : []} onClose={() => { setOpen(null); setLostNote(false); }} />
       ) : (
         <main className="flex flex-1 flex-col">
           <section className="pt-4 text-center">

@@ -43,6 +43,7 @@ const target = z.object({
   evidence: z.string().describe("The learner's exact sentence using it, or empty"),
 });
 export const reportSchema = z.object({
+  takeawayAr: z.string().describe("The single most useful thing to remember, one short Arabic sentence naming the English word or pattern"),
   summaryAr: z.string().describe("Two warm, honest sentences in simple Arabic"),
   speaking,
   strengthsAr: z.array(z.string()).describe("One or two specific strengths, in Arabic"),
@@ -61,7 +62,8 @@ export const skills = ["grammar", "vocabulary", "fluency", "pronunciation"] as c
  * Shape of reports already saved in browsers. Fields added later are optional,
  * so old reports keep opening.
  */
-export type StoredReport = Omit<Report, "speaking" | "corrections" | "upgrades" | "targets"> & {
+export type StoredReport = Omit<Report, "speaking" | "corrections" | "upgrades" | "targets" | "takeawayAr"> & {
+  takeawayAr?: string;
   speaking?: Speaking;
   upgrades?: Report["upgrades"];
   targets?: Report["targets"];
