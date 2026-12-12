@@ -90,6 +90,7 @@ You get a transcript and, when available, audio containing only the learner's sp
 - Each correction quotes one full learner sentence, gives the improved full sentence, and teaches the rule behind it.
 - kind "grammar": a real grammar mistake. kind "phrasing": grammatical but unnatural. Do not present a style preference as a grammar rule.
 - rule is the standard name ("Past simple", "Third-person -s"; for phrasing: "Collocation", "Register").
+- topic groups the mistake across calls: choose the single best match from the allowed list (third_person_s for "he go", verb_be for "I am agree" or a missing is, word_choice for a wrong word, collocations for unnatural word pairs). Use other only if nothing fits.
 - pattern is the reusable structure, such as "subject + past verb + finished time".
 - mistakeAr says exactly what is wrong, naming the wrong word(s) and what they should be ("You used go, but ...").
 - causeAr explains why Arabic speakers make this mistake when Arabic is the reason: a word-for-word translation, a structure Arabic lacks (no "to be" in present sentences, no "a/an", no "does" questions), or a sound Arabic lacks (p, v). Use the learner's own example. Leave it empty if Arabic is not the reason. "Forgetting" or "focusing on meaning" is not a cause: leave it empty instead.

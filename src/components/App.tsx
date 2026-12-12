@@ -7,6 +7,7 @@ import { useCall, type CallResult } from "@/hooks/useCall";
 import { preloadVoice } from "@/lib/voice";
 import { clearHistory, loadHistory, saveHistory, type Saved } from "@/lib/history";
 import { expressionsFrom } from "@/lib/expressions";
+import { mistakesFrom } from "@/lib/mistakes";
 import { reportSchema } from "@/lib/report-schema";
 import CallView from "./CallView";
 import ReportView from "./ReportView";
@@ -31,6 +32,7 @@ export default function App() {
   const t = ui[lang];
   const progress = progressFrom(history);
   const expressions = expressionsFrom(history);
+  const mistakes = mistakesFrom(history);
   const practiceId = mode === "free" ? undefined : pick[mode];
   const practice = findPractice(mode, practiceId);
   const title = { ar: practice?.ar ?? ui.ar.free, en: practice?.en ?? ui.en.free };
@@ -116,7 +118,7 @@ export default function App() {
         <ReportView saved={open} t={t} lang={lang} lost={lostNote} next={open.id === history[0]?.id ? expressions.active.map((e) => e.text) : []} onClose={() => { setOpen(null); setLostNote(false); setPage("home"); }}
           onBack={page === "journey" ? () => setOpen(null) : undefined} />
       ) : page === "journey" ? (
-        <Journey history={history} progress={progress} expressions={expressions} t={t} lang={lang}
+        <Journey history={history} progress={progress} expressions={expressions} mistakes={mistakes} t={t} lang={lang}
           onOpen={setOpen} onClear={() => { clearHistory(); setHistory([]); }} onBack={() => setPage("home")} />
       ) : (
         <main className="flex flex-1 flex-col">
@@ -164,6 +166,7 @@ export default function App() {
                 <span className="mt-1 flex flex-wrap gap-x-3 text-sm text-soft">
                   {progress && <span>{t.levelChip} <b dir="ltr" className="text-ink">{progress.latest.cefr}</b></span>}
                   <span>{t.tab_calls} <b className="text-ink">{history.length}</b></span>
+                  {mistakes.some((m) => !m.improved) && <span>{t.tab_mistakes} <b className="text-ink">{mistakes.filter((m) => !m.improved).length}</b></span>}
                   {expressions.active.length > 0 && <span>{t.tab_expr} <b className="text-ink">{expressions.active.length}</b></span>}
                 </span>
               </span>

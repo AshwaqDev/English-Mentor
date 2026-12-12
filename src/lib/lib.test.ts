@@ -6,6 +6,7 @@ import { POST as session } from "@/app/api/session/route";
 import { resetUsageForTests } from "./server/usage";
 import { diffWords } from "./diff";
 import { expressionsFrom } from "./expressions";
+import { mistakesFrom } from "./mistakes";
 import type { Saved } from "./history";
 import { cleanTargets, keepGivenTargets, usesExpression } from "./server/targets";
 import { progressFrom } from "./progress";
@@ -97,6 +98,21 @@ describe("expressions", () => {
   it("adds the target section to the mentor prompt only when there are targets", () => {
     expect(mentorPrompt("free", "intermediate")).not.toContain("TARGET EXPRESSIONS");
     expect(mentorPrompt("free", "intermediate", undefined, ["worn out"])).toContain("TARGET EXPRESSIONS\nThese are expressions the learner practised in earlier calls:\n- worn out");
+  });
+});
+describe("mistakes notebook", () => {
+  const fix = (said: string, rule: string, topic?: "past_simple" | "articles") => ({ ...mockReport.corrections[0], said, rule, topic });
+  const call = (at: number, corrections: ReturnType<typeof fix>[]): Saved => ({ id: String(at), at, title: { ar: "", en: "" }, turns: [], demo: false, report: { ...mockReport, corrections } });
+  it("groups by topic across calls, guesses topics for old reports, and marks improved topics", () => {
+    const h = [
+      call(1, [fix("I go yesterday.", "Simple past"), fix("I have car.", "Articles", "articles")]),
+      call(2, [fix("She go home.", "Past simple", "past_simple")]),
+      call(3, []), call(4, []), call(5, [fix("We eat at 8 yesterday.", "Past simple", "past_simple")]),
+    ];
+    const m = mistakesFrom(h);
+    expect(m.map((x) => [x.topic, x.count, x.improved])).toEqual([["past_simple", 3, false], ["articles", 1, true]]);
+    expect(m[0].latest.said).toBe("We eat at 8 yesterday.");
+    expect(mistakesFrom([{ ...call(1, [fix("x", "Past simple")]), demo: true }])).toEqual([]);
   });
 });
 describe("levels", () => {

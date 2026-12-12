@@ -91,7 +91,7 @@ export default function ReportView({ saved, t, lang, lost, next, onClose, onBack
 
 // English words inside Arabic text are isolated, so their order and punctuation stay correct.
 const LATIN = /([A-Za-z][A-Za-z0-9'’ .,?!/_-]*[A-Za-z0-9'’]|[A-Za-z])/;
-function Ar({ text, className, as: Tag = "p" }: { text: string; className?: string; as?: "p" | "span" }) {
+export function Ar({ text, className, as: Tag = "p" }: { text: string; className?: string; as?: "p" | "span" }) {
   return <Tag dir="rtl" className={className}>{text.split(LATIN).map((x, i) => i % 2 ? <bdi key={i} dir="ltr" lang="en">{x}</bdi> : x)}</Tag>;
 }
 
@@ -173,7 +173,7 @@ function Block({ title, children }: { title: string; children: React.ReactNode }
   return <div><p className="text-xs font-medium text-soft">{title}</p><div className="mt-1">{children}</div></div>;
 }
 
-function Quiz({ q, t }: { q: { question: string; answer: string }; t: Ui }) {
+export function Quiz({ q, t }: { q: { question: string; answer: string }; t: Ui }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="rounded-xl bg-sun/20 p-3">
@@ -186,11 +186,11 @@ function Quiz({ q, t }: { q: { question: string; answer: string }; t: Ui }) {
   );
 }
 
-function Marked({ pieces, cls }: { pieces: Piece[]; cls: string }) {
+export function Marked({ pieces, cls }: { pieces: Piece[]; cls: string }) {
   return <>{pieces.map((p, i) => <span key={i}>{i > 0 && " "}{p.changed ? <mark className={`bg-transparent ${cls}`}>{p.text}</mark> : p.text}</span>)}</>;
 }
 
-function Play({ text, label }: { text: string; label: string }) {
+export function Play({ text, label }: { text: string; label: string }) {
   return <button aria-label={`${label}: ${text}`} className="min-h-11 shrink-0 rounded-lg border border-line px-3 text-sm font-medium text-sea" onClick={() => {
     if (!window.speechSynthesis) return;
     speechSynthesis.cancel();

@@ -1,10 +1,12 @@
 import { z } from "zod";
+import { topicIds } from "@/content/topics";
 
 const correction = z.object({
   said: z.string().describe("What the learner actually said, mistakes included, verbatim"),
   natural: z.string().describe("The improved full sentence, keeping their meaning"),
   kind: z.enum(["grammar", "phrasing"]),
   rule: z.string().describe("Standard English name of the rule"),
+  topic: z.enum(topicIds).describe("The topic from the fixed list that this mistake belongs to"),
   pattern: z.string().describe("The reusable structure, in English"),
   mistakeAr: z.string().describe("Exactly what is wrong in their sentence, naming the words, in simple Arabic"),
   causeAr: z.string().describe("Why Arabic speakers often make this mistake, if Arabic influence explains it; otherwise empty"),
