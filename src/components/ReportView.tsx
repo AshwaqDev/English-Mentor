@@ -4,9 +4,10 @@ import type { Lang, Ui } from "@/content/ui";
 import { diffWords, type Piece } from "@/lib/diff";
 import type { Saved } from "@/lib/history";
 import type { StoredReport, TargetResult, Upgrade } from "@/lib/report-schema";
-import { SpeakingCard } from "./Speaking";
+import type { Verdict } from "@/lib/progress";
+import { SpeakingCard, VerdictCard } from "./Speaking";
 
-export default function ReportView({ saved, t, lang, lost, next, onClose, onBack }: { saved: Saved; t: Ui; lang: Lang; lost: boolean; next: string[]; onClose: () => void; onBack?: () => void }) {
+export default function ReportView({ saved, t, lang, lost, next, verdict, focus, onClose, onBack }: { saved: Saved; t: Ui; lang: Lang; lost: boolean; next: string[]; verdict: Verdict | null; focus?: string; onClose: () => void; onBack?: () => void }) {
   const r = saved.report;
   useEffect(() => { window.scrollTo(0, 0); return () => window.speechSynthesis?.cancel(); }, []);
   const used = r.targets?.filter((x) => x.status !== "not_used").length ?? 0;
@@ -33,6 +34,8 @@ export default function ReportView({ saved, t, lang, lost, next, onClose, onBack
           {!!r.targets?.length && <Stat>🎯 <b dir="ltr">{used}/{r.targets.length}</b> {t.n_targets}</Stat>}
         </ul>
       </section>
+
+      {verdict && <VerdictCard v={verdict} t={t} focus={focus} />}
 
       {r.strengthsAr.length > 0 && <section>
         <h2 className="text-lg font-bold">{t.strengths}</h2>
@@ -70,7 +73,7 @@ export default function ReportView({ saved, t, lang, lost, next, onClose, onBack
 
       {r.speaking && <SpeakingCard s={r.speaking} t={t} title={t.speakingLevel} note={t.estimate} />}
 
-      {r.pronunciation.length > 0 && <section>
+      {!!r.pronunciation?.length && <section>
         <Heading icon="🔊" title={t.pron} n={r.pronunciation.length} />
         <p className="text-sm text-soft">{t.pronNote}</p>
         {r.pronunciation.map((p, i) => (

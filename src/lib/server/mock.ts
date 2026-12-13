@@ -2,12 +2,12 @@ import type { AiProvider } from "./provider";
 
 export const mockProvider: AiProvider = {
   async createSession() { return { provider: "mock" }; },
-  async createReport(_level, _turns, _wav, targets) {
+  async createReport(_level, _turns, targets) {
     await new Promise((r) => setTimeout(r, 900));
     return {
       takeawayAr: "مع yesterday الفعل يصير ماضي: I went",
       summaryAr: "هذا تقرير تجريبي وليس تحليلًا لكلامك. سيظهر هنا ملخص مكالمتك الحقيقية.",
-      speaking: { cefr: "A2", grammar: 4, vocabulary: 5, fluency: 5, pronunciation: 6, noteAr: "تجريبي: أكثر ما يحدّ مستواك الآن هو أزمنة الأفعال." },
+      speaking: { cefr: "A2", grammar: 4, vocabulary: 5, fluency: 5, noteAr: "تجريبي: أكثر ما يحدّ مستواك الآن هو أزمنة الأفعال." },
       strengthsAr: ["كمّلت المحادثة بالإنجليزي"],
       corrections: [
         { said: "Yesterday I go to the market with my brother.", natural: "Yesterday I went to the market with my brother.", kind: "grammar", rule: "Past simple", topic: "past_simple", pattern: "subject + past verb + finished time",
@@ -17,12 +17,26 @@ export const mockProvider: AiProvider = {
           mistakeAr: "أضفت am قبل agree، لكن agree فعل وليس صفة.", causeAr: "نقول بالعربي «أنا موافق» فنترجم «موافق» كصفة ونضع am قبلها.",
           tipAr: "الفعل agree لا يحتاج am قبله.", examples: ["She agrees with the plan.", "Do you agree with me?"], quiz: { question: "We ___ with your idea.", answer: "agree" } },
       ],
-      pronunciation: [{ word: "people", hintAr: "أغلق شفتيك وأخرج هواء مع حرف p حتى لا يصير b." }],
       upgrades: [
         { said: "I was very tired after work.", upgraded: "I was totally worn out after work.", expression: "worn out", cefr: "B1", whyAr: "أقوى وأكثر طبيعية من very tired." },
         { said: "The food was very good.", upgraded: "The food was delicious.", expression: "delicious", cefr: "A2", whyAr: "كلمة وحدة أدق من very good للأكل." },
       ],
       targets: targets.map((expression, i) => ({ expression, status: i === 0 ? "owned" as const : "not_used" as const, evidence: "" })),
+    };
+  },
+  async createPlan() {
+    await new Promise((r) => setTimeout(r, 600));
+    return {
+      noteAr: "هذه خطة تجريبية. مستواك يتحسّن، وأكثر شيء يوقفك هو زمن الماضي: ظهر في 3 مكالمات.",
+      focus: [{
+        topic: "past_simple", titleAr: "الماضي البسيط", whyAr: "تكرر هذا الخطأ في أغلب مكالماتك.",
+        example: { said: "Yesterday I go to the market.", natural: "Yesterday I went to the market." },
+        lessonAr: "إذا الحدث خلص في الماضي، الفعل نفسه يتغير. go تصير went.",
+        examples: ["I watched a movie last night.", "We visited my uncle on Friday."],
+        taskAr: "احكِ لنور عن نهاية أسبوعك واستخدم 5 أفعال ماضي على الأقل.",
+        coachEn: "Ask the learner about their last weekend and listen for past simple verbs.",
+      }],
+      nextLevelAr: ["اربط أفكارك بـ because و so بدل الجمل القصيرة."],
     };
   },
 };

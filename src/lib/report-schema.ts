@@ -17,18 +17,13 @@ const correction = z.object({
     answer: z.string().describe("The word or words for the blank"),
   }),
 });
-const pronunciation = z.object({
-  word: z.string(),
-  hintAr: z.string().describe("Short Arabic hint on mouth position or sound"),
-});
 const score = (what: string) => z.number().int().min(0).max(10).describe(`${what}, 1-10; 0 if there was too little evidence`);
 export const cefrLevels = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
 const speaking = z.object({
   cefr: z.enum(cefrLevels).describe("Estimated CEFR speaking level from this call"),
   grammar: score("Grammar accuracy"),
   vocabulary: score("Range and precision of words"),
-  fluency: score("Flow, pauses and sentence length; needs audio"),
-  pronunciation: score("Clarity of sounds and stress; needs audio"),
+  fluency: score("Flow judged from the transcript: sentence length, linking, fillers and restarted sentences"),
   noteAr: z.string().describe("One Arabic sentence on what most limits their level now"),
 });
 const upgrade = z.object({
@@ -50,7 +45,6 @@ export const reportSchema = z.object({
   speaking,
   strengthsAr: z.array(z.string()).describe("One or two specific strengths, in Arabic"),
   corrections: z.array(correction).describe("At most 5 high-impact mistakes; empty if none"),
-  pronunciation: z.array(pronunciation).describe("At most 3, only what was clearly audible; empty if unsure"),
   upgrades: z.array(upgrade).describe("Up to 5 correct but basic sentences, each said more naturally; empty if none"),
   targets: z.array(target).describe("One entry per given target expression; empty if none were given"),
 });
@@ -58,7 +52,7 @@ export type Report = z.infer<typeof reportSchema>;
 export type Speaking = Report["speaking"];
 export type Upgrade = Report["upgrades"][number];
 export type TargetResult = Report["targets"][number];
-export const skills = ["grammar", "vocabulary", "fluency", "pronunciation"] as const;
+export const skills = ["grammar", "vocabulary", "fluency"] as const;
 
 /**
  * Shape of reports already saved in browsers. Fields added later are optional,
@@ -66,7 +60,9 @@ export const skills = ["grammar", "vocabulary", "fluency", "pronunciation"] as c
  */
 export type StoredReport = Omit<Report, "speaking" | "corrections" | "upgrades" | "targets" | "takeawayAr"> & {
   takeawayAr?: string;
-  speaking?: Speaking;
+  /** Reports made before recordings were dropped also judged pronunciation from audio. */
+  speaking?: Speaking & { pronunciation?: number };
+  pronunciation?: { word: string; hintAr: string }[];
   upgrades?: Report["upgrades"];
   targets?: Report["targets"];
   corrections: (Pick<Report["corrections"][number], "said" | "natural" | "tipAr"> & Partial<Report["corrections"][number]>)[];

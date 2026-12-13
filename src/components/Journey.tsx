@@ -9,22 +9,27 @@ import { diffWords } from "@/lib/diff";
 import type { Mistake } from "@/lib/mistakes";
 import { Ar, Marked, Play, Quiz } from "./ReportView";
 import { ExpressionsCard, ProgressCard } from "./Speaking";
+import PlanView from "./Plan";
+import type { ComponentProps } from "react";
 
-type Tab = "progress" | "mistakes" | "expr" | "calls";
+export type Tab = "plan" | "progress" | "mistakes" | "expr" | "calls";
+type PlanProps = Omit<ComponentProps<typeof PlanView>, "mistakes" | "next" | "t" | "lang">;
 // Remembers the open tab when the learner opens a past report and comes back.
 let lastTab: Tab | null = null;
 
 /** One page for everything the learner has built up: progress, expressions and past calls. */
-export default function Journey({ history, progress, expressions, mistakes, t, lang, onOpen, onClear, onBack }: {
-  history: Saved[]; progress: Progress | null; expressions: Expressions; mistakes: Mistake[]; t: Ui; lang: Lang;
+export default function Journey({ history, progress, expressions, mistakes, plan, start, t, lang, onOpen, onClear, onBack }: {
+  history: Saved[]; progress: Progress | null; expressions: Expressions; mistakes: Mistake[]; plan: PlanProps; start?: Tab; t: Ui; lang: Lang;
   onOpen: (h: Saved) => void; onClear: () => void; onBack: () => void;
 }) {
-  const [tab, setTabState] = useState<Tab>(lastTab ?? (progress ? "progress" : "calls"));
+  const [tab, setTabState] = useState<Tab>(start ?? lastTab ?? (plan.status.unlocked ? "plan" : progress ? "progress" : "calls"));
   const setTab = (x: Tab) => { lastTab = x; setTabState(x); };
+  useEffect(() => { if (start) lastTab = start; }, [start]);
   const [confirmClear, setConfirmClear] = useState(false);
   useEffect(() => { window.scrollTo(0, 0); }, []);
   const hasExpr = expressions.active.length > 0 || expressions.mastered.length > 0;
   const tabs: [Tab, string, number | null][] = [
+    ["plan", t.tab_plan, null],
     ["progress", t.tab_progress, null],
     ["mistakes", t.tab_mistakes, mistakes.filter((m) => !m.improved).length],
     ["expr", t.tab_expr, expressions.active.length + expressions.mastered.length],
@@ -37,16 +42,17 @@ export default function Journey({ history, progress, expressions, mistakes, t, l
         <h1 className="mt-1 text-2xl font-bold">{t.journey}</h1>
       </div>
 
-      <div role="tablist" className="sticky top-0 z-10 grid grid-cols-4 gap-1 rounded-2xl bg-line/60 p-1 backdrop-blur">
+      <div role="tablist" className="sticky top-0 z-10 grid grid-cols-5 gap-1 rounded-2xl bg-line/60 p-1 backdrop-blur">
         {tabs.map(([id, label, n]) => (
           <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-            className={`flex min-h-12 items-center justify-center gap-1.5 rounded-xl px-1 text-sm font-medium ${tab === id ? "bg-card" : "text-soft"}`}>
+            className={`flex min-h-12 flex-wrap items-center justify-center gap-x-1 rounded-xl px-0.5 text-[13px] font-medium leading-tight ${tab === id ? "bg-card" : "text-soft"}`}>
             {label}{n != null && n > 0 && <span className="rounded-full bg-paper px-1.5 text-xs tabular-nums">{n}</span>}
           </button>
         ))}
       </div>
 
       <div role="tabpanel">
+        {tab === "plan" && <PlanView {...plan} mistakes={mistakes} next={progress?.next ?? null} t={t} lang={lang} />}
         {tab === "progress" && (progress ? <ProgressCard p={progress} t={t} lang={lang} /> : <Empty text={t.noProgress} />)}
         {tab === "mistakes" && (mistakes.length ? (<>
           <p className="mb-3 text-sm text-soft">{t.mistakesNote}</p>

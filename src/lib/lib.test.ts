@@ -13,31 +13,18 @@ import { progressFrom } from "./progress";
 import { reportSchema } from "./report-schema";
 import { mockProvider } from "./server/mock";
 import { mentorPrompt, reportPrompt } from "./server/prompts";
-import { SpeechRecorder, fromBase64, toBase64 } from "./voice/pcm";
+import { fromBase64, toBase64 } from "./voice/pcm";
+import { POST as planRoute } from "@/app/api/plan/route";
+import { planInputFrom, planInputSchema, planSchema, planStatus } from "./plan";
+import { verdictFor } from "./progress";
 
 afterEach(() => vi.unstubAllEnvs());
-const mockReport = await mockProvider.createReport("beginner", [], null, ["worn out"]);
+const mockReport = await mockProvider.createReport("beginner", [], ["worn out"]);
 const req = (path: string, body: BodyInit, origin = "http://localhost:3100") =>
   new Request(`http://localhost:3100${path}`, { method: "POST", body, headers: { origin, host: "localhost:3100", "content-length": "500" } });
-const chunk = (v: number) => new Int16Array(640).fill(v);
 
 describe("audio", () => {
   it("round-trips PCM", () => expect([...fromBase64(toBase64(Int16Array.of(0, -32768, 32767, 5)))]).toEqual([0, -32768, 32767, 5]));
-  it("drops long silence but keeps padding round speech", async () => {
-    const r = new SpeechRecorder(1e6);
-    for (let i = 0; i < 100; i++) r.push(chunk(0), 0);
-    expect(r.wav(16000)).toBeNull();
-    r.push(chunk(9), 0.5);
-    for (let i = 0; i < 100; i++) r.push(chunk(0), 0);
-    const wav = new DataView(await r.wav(16000)!.arrayBuffer());
-    expect(wav.byteLength).toBe(44 + (8 + 1 + 12) * 1280);
-    expect(wav.getUint32(40, true)).toBe(wav.byteLength - 44);
-  });
-  it("never exceeds its cap", () => {
-    const r = new SpeechRecorder(3000);
-    for (let i = 0; i < 50; i++) r.push(chunk(9), 0.5);
-    expect(r.wav(16000)!.size).toBeLessThanOrEqual(3044);
-  });
 });
 describe("content", () => {
   it("puts every scenario and lesson step in the prompt", () => {
@@ -53,15 +40,29 @@ describe("report helpers", () => {
     expect(diffWords("I am agree with you.", "I agree with you.").said.filter((p) => p.changed).map((p) => p.text)).toEqual(["am"]);
   });
   it("tracks progress from rated, non-demo calls and ignores unrated skills", () => {
-    const s = (cefr: "A2" | "B1", g: number, f: number) => ({ cefr, grammar: g, vocabulary: 5, fluency: f, pronunciation: 5, noteAr: "" });
+    const s = (cefr: "A2" | "B1", g: number, f: number) => ({ cefr, grammar: g, vocabulary: 5, fluency: f, noteAr: "" });
     const item = (at: number, speaking?: ReturnType<typeof s>, demo = false) => ({ id: String(at), at, title: { ar: "", en: "" }, turns: [], demo,
-      report: { summaryAr: "", strengthsAr: [], corrections: [], pronunciation: [], ...(speaking ? { speaking } : {}) } });
+      report: { summaryAr: "", strengthsAr: [], corrections: [], ...(speaking ? { speaking } : {}) } });
     expect(progressFrom([item(1)])).toBeNull();
     const p = progressFrom([item(1, s("A2", 4, 5)), item(3, s("B1", 9, 9), true), item(2, s("B1", 6, 0)), item(0)])!;
     expect(p.latest.cefr).toBe("B1");
     expect(p.change.grammar).toBe(2);
     expect(p.change.fluency).toBeNull();
     expect(p.timeline.map((x) => x.cefr)).toEqual(["A2", "B1"]);
+    expect(p).toMatchObject({ level: "B1", next: "B2", trend: "up", early: true });
+  });
+  it("judges level over recent calls and compares each report with the calls before it", () => {
+    const at = (i: number, cefr: "A2" | "B1", g: number): Saved => ({ id: String(i), at: i, title: { ar: "", en: "" }, turns: [], demo: false,
+      report: { ...mockReport, speaking: { ...mockReport.speaking, cefr, grammar: g, vocabulary: g, fluency: g } } });
+    const h = [at(1, "A2", 4), at(2, "A2", 5), at(3, "A2", 4), at(4, "B1", 6), at(5, "B1", 7), at(6, "B1", 6)];
+    const p = progressFrom(h)!;
+    expect(p).toMatchObject({ level: "B1", trend: "up", early: false });
+    expect(p.toNext).toBeGreaterThan(0.4);
+    expect(progressFrom([...h.slice(0, 3).map((x) => ({ ...x, at: x.at + 10 })), ...h.slice(3).map((x) => ({ ...x, at: x.at - 10 }))])!.trend).toBe("down");
+    expect(verdictFor(h, h[0])).toBeNull();
+    expect(verdictFor(h, h[3])).toMatchObject({ trend: "up", compared: 3 });
+    expect(verdictFor(h, h[3])!.change.grammar).toBe(2);
+    expect(verdictFor(h, h[2])!.trend).toBe("same");
   });
   it("mock report matches the schema", async () => {
     expect(() => reportSchema.parse(mockReport)).not.toThrow();
@@ -152,5 +153,38 @@ describe("api", () => {
     const body = `--${b}\r\nContent-Disposition: form-data; name="turns"\r\n\r\n[{"role":"mentor","text":"Hi"}]\r\n--${b}--\r\n`;
     const r = new Request("http://localhost:3100/api/report", { method: "POST", body, headers: { origin: "http://localhost:3100", host: "localhost:3100", "content-length": "200", "content-type": `multipart/form-data; boundary=${b}` } });
     expect((await report(r)).status).toBe(400);
+  });
+});
+
+describe("study plan", () => {
+  const call = (at: number, demo = false): Saved => ({ id: String(at), at, title: { ar: "", en: "" }, turns: [], demo, report: mockReport });
+  it("unlocks after 3 rated calls and is due again after 3 more", () => {
+    expect(planStatus([call(1), call(2), call(3, true)], null)).toMatchObject({ unlocked: false, untilUnlock: 1, due: false });
+    const three = [call(1), call(2), call(3)];
+    expect(planStatus(three, null)).toMatchObject({ unlocked: true, due: true });
+    const plan = { at: 3, plan: { noteAr: "", focus: [], nextLevelAr: [] } };
+    expect(planStatus([...three, call(4), call(5)], plan)).toMatchObject({ due: false, untilUpdate: 1 });
+    expect(planStatus([...three, call(4), call(5), call(6)], plan).due).toBe(true);
+  });
+  it("sends only a valid summary, never transcripts", () => {
+    const h = [call(1), call(2), call(3)].map((x) => ({ ...x, turns: [{ role: "user" as const, text: "secret story" }] }));
+    const input = planInputFrom(h, "beginner", mistakesFrom(h), ["worn out"]);
+    expect(planInputSchema.safeParse(input).success).toBe(true);
+    expect(input.mistakes[0]).toMatchObject({ topic: "past_simple", count: 3 });
+    expect(JSON.stringify(input)).not.toContain("secret story");
+  });
+  it("mock plan matches the schema and the route checks its input", async () => {
+    expect(planSchema.safeParse(await mockProvider.createPlan(planInputFrom([call(1)], "beginner", [], []))).success).toBe(true);
+    vi.stubEnv("MOCK_AI", "true");
+    const body = JSON.stringify(planInputFrom([call(1)], "beginner", mistakesFrom([call(1)]), []));
+    const ok = new Request("http://localhost:3100/api/plan", { method: "POST", body, headers: { origin: "http://localhost:3100", host: "localhost:3100", "content-length": String(body.length), "content-type": "application/json" } });
+    expect((await planRoute(ok)).status).toBe(200);
+    expect((await planRoute(req("/api/plan", '{"level":"beginner","calls":[]}'))).status).toBe(400);
+  });
+  it("puts a practice focus in the call prompt", () => {
+    const p = mentorPrompt("free", "beginner", undefined, [], { topic: "past_simple", task: "Ask about their weekend." });
+    expect(p).toContain("TODAY'S FOCUS: Past simple");
+    expect(p).toContain("Ask about their weekend.");
+    expect(mentorPrompt("free", "beginner")).not.toContain("TODAY'S FOCUS");
   });
 });

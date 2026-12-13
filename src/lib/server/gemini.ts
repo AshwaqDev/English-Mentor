@@ -2,7 +2,8 @@ import { ApiError, EndSensitivity, GoogleGenAI, Modality, ThinkingLevel } from "
 import { z } from "zod";
 import { CALL_SECONDS } from "../limits";
 import { reportSchema } from "../report-schema";
-import { reportPrompt } from "./prompts";
+import { planSchema } from "../plan";
+import { planPrompt, reportPrompt } from "./prompts";
 import { ProviderBusyError } from "./errors";
 import type { AiProvider } from "./provider";
 
@@ -54,63 +55,72 @@ export const geminiProvider: AiProvider = {
     return { provider: "gemini", token: token.name, model };
   },
 
-  async createReport(level, turns, wav, targets) {
+  async createReport(level, turns, targets) {
     const transcript = turns.map((t) => `${t.role === "user" ? "LEARNER" : "MENTOR"}: ${t.text}`).join("\n");
-    const stop = new AbortController();
-    const request = (model: string, think: boolean) => client().models.generateContent({
-      model,
-      contents: [{ role: "user", parts: [
-        { text: `<target_expressions>\n${targets.map((x) => `- ${x}`).join("\n") || "(none)"}\n</target_expressions>\n<transcript>\n${transcript}\n</transcript>\n${wav ? "Learner audio follows." : "No audio available."}` },
-        ...(wav ? [{ inlineData: { mimeType: "audio/wav", data: Buffer.from(wav).toString("base64") } }] : []),
-      ] }],
-      config: {
-        systemInstruction: reportPrompt(level),
-        responseMimeType: "application/json",
-        responseJsonSchema: z.toJSONSchema(reportSchema),
-        // Low thinking makes the report several times faster without losing accuracy.
-        ...(think ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
-        abortSignal: AbortSignal.any([stop.signal, AbortSignal.timeout(ATTEMPT_MS)]),
-      },
-    });
-    const attempt = async (model: string) => {
-      let res;
-      try { res = await request(model, true); } catch (e) {
-        // A model that does not accept a thinking level answers 400; try it once without.
-        if (!(e instanceof ApiError && e.status === 400)) throw e;
-        res = await request(model, false);
-      }
-      return reportSchema.parse(JSON.parse(res.text ?? ""));
-    };
+    const text = `<target_expressions>\n${targets.map((x) => `- ${x}`).join("\n") || "(none)"}\n</target_expressions>\n<transcript>\n${transcript}\n</transcript>`;
+    return generate("report", reportSchema, reportPrompt(level), text);
+  },
 
-    // Google's speed varies a lot under load. If a model is slow, the next one starts alongside it
-    // and the first good answer wins; a failure starts the next model straight away.
-    const models = reportModels();
-    return new Promise((resolve, reject) => {
-      let started = 0, settled = 0, done = false, busy = false, last: unknown = new Error("report timed out");
-      const timers: ReturnType<typeof setTimeout>[] = [];
-      const finish = (fn: () => void) => { if (done) return; done = true; timers.forEach(clearTimeout); stop.abort(); fn(); };
-      const fail = () => finish(() => reject(busy ? new ProviderBusyError() : last));
-      const launch = () => {
-        if (done || started >= models.length) return;
-        const model = models[started++];
-        timers.push(setTimeout(launch, HEDGE_MS));
-        const t0 = Date.now();
-        attempt(model).then((r) => finish(() => { console.info(`report: ${model} answered in ${((Date.now() - t0) / 1000).toFixed(1)}s`); resolve(r); }), (e) => {
-          settled++;
-          if (done) return;
-          last = e;
-          const status = e instanceof ApiError ? e.status : undefined;
-          // Status and type only: messages can contain report text.
-          console.warn(`report: ${model} failed (${status ?? (e instanceof Error ? e.name : "unknown")})`);
-          // A bad key fails the same way on every model.
-          if (status === 401 || status === 403) return finish(() => reject(e));
-          if (status === 429 || status === 503) busy = true;
-          if (started < models.length) launch();
-          else if (settled === started) fail();
-        });
-      };
-      timers.push(setTimeout(fail, TOTAL_MS));
-      launch();
-    });
+  async createPlan(input) {
+    return generate("plan", planSchema, planPrompt(input.level), `<learner_data>\n${JSON.stringify(input)}\n</learner_data>`);
   },
 };
+
+/**
+ * One structured answer from the report models. Google's speed varies a lot under load: if a model
+ * is slow, the next one starts alongside it and the first good answer wins; a failure starts the
+ * next model straight away.
+ */
+function generate<T>(label: string, schema: z.ZodType<T>, systemInstruction: string, text: string): Promise<T> {
+  const stop = new AbortController();
+  const request = (model: string, think: boolean) => client().models.generateContent({
+    model,
+    contents: [{ role: "user", parts: [{ text }] }],
+    config: {
+      systemInstruction,
+      responseMimeType: "application/json",
+      responseJsonSchema: z.toJSONSchema(schema),
+      // Low thinking makes the answer several times faster without losing accuracy.
+      ...(think ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
+      abortSignal: AbortSignal.any([stop.signal, AbortSignal.timeout(ATTEMPT_MS)]),
+    },
+  });
+  const attempt = async (model: string) => {
+    let res;
+    try { res = await request(model, true); } catch (e) {
+      // A model that does not accept a thinking level answers 400; try it once without.
+      if (!(e instanceof ApiError && e.status === 400)) throw e;
+      res = await request(model, false);
+    }
+    return schema.parse(JSON.parse(res.text ?? ""));
+  };
+
+  const models = reportModels();
+  return new Promise((resolve, reject) => {
+    let started = 0, settled = 0, done = false, busy = false, last: unknown = new Error(`${label} timed out`);
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const finish = (fn: () => void) => { if (done) return; done = true; timers.forEach(clearTimeout); stop.abort(); fn(); };
+    const fail = () => finish(() => reject(busy ? new ProviderBusyError() : last));
+    const launch = () => {
+      if (done || started >= models.length) return;
+      const model = models[started++];
+      timers.push(setTimeout(launch, HEDGE_MS));
+      const t0 = Date.now();
+      attempt(model).then((r) => finish(() => { console.info(`${label}: ${model} answered in ${((Date.now() - t0) / 1000).toFixed(1)}s`); resolve(r); }), (e) => {
+        settled++;
+        if (done) return;
+        last = e;
+        const status = e instanceof ApiError ? e.status : undefined;
+        // Status and type only: messages can contain learner text.
+        console.warn(`${label}: ${model} failed (${status ?? (e instanceof Error ? e.name : "unknown")})`);
+        // A bad key fails the same way on every model.
+        if (status === 401 || status === 403) return finish(() => reject(e));
+        if (status === 429 || status === 503) busy = true;
+        if (started < models.length) launch();
+        else if (settled === started) fail();
+      });
+    };
+    timers.push(setTimeout(fail, TOTAL_MS));
+    launch();
+  });
+}

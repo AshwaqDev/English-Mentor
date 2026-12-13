@@ -2,19 +2,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { pauseMs, type Level } from "@/content/levels";
 import type { Mode } from "@/content/practice";
-import { CALL_SECONDS, MAX_AUDIO_BYTES, RATE, START_CUE } from "@/lib/limits";
+import type { Topic } from "@/content/topics";
+import { CALL_SECONDS, START_CUE } from "@/lib/limits";
 import type { Turn } from "@/lib/report-schema";
 import { createVoice } from "@/lib/voice";
 import { AudioEngine } from "@/lib/voice/audio";
-import { SpeechRecorder } from "@/lib/voice/pcm";
 import type { SessionGrant, VoiceSession } from "@/lib/voice/types";
 
 export type Status = "idle" | "connecting" | "reconnecting" | "listening" | "thinking" | "speaking";
 export type CallError = "no_key" | "limit" | "site_limit" | "provider" | "network" | "lost" | "audio";
 export type MicState = "on" | "denied" | "missing" | "busy" | "off";
-export interface CallResult { level: Level; targets: string[]; turns: Turn[]; audio: Blob | null; lost: boolean; demo: boolean }
+/** A call ends with text only: the learner's voice is streamed to Nour live and never recorded. */
+export interface CallResult { level: Level; targets: string[]; turns: Turn[]; lost: boolean; demo: boolean }
 
-interface Live { level: Level; targets: string[]; engine: AudioEngine; rec: SpeechRecorder; voice?: VoiceSession; demo: boolean; ended: boolean }
+interface Live { level: Level; targets: string[]; engine: AudioEngine; voice?: VoiceSession; demo: boolean; ended: boolean }
 
 export function useCall(onEnd: (r: CallResult) => void) {
   const [status, setStatusState] = useState<Status>("idle");
@@ -65,18 +66,17 @@ export function useCall(onEnd: (r: CallResult) => void) {
     l.engine.close();
     setStatus("idle");
     const clean = turnsRef.current.map((t) => ({ ...t, text: t.text.trim() })).filter((t) => t.text);
-    onEndRef.current({ level: l.level, targets: l.targets, turns: clean, audio: l.rec.wav(RATE), lost, demo: l.demo });
-    l.rec.clear();
+    onEndRef.current({ level: l.level, targets: l.targets, turns: clean, lost, demo: l.demo });
   }, [setStatus]);
 
-  const start = useCallback(async (mode: Mode, level: Level, practiceId?: string, targets: string[] = []) => {
+  const start = useCallback(async (mode: Mode, level: Level, practiceId?: string, targets: string[] = [], focus?: { topic: Topic; task: string }) => {
     if (live.current) return;
     setError(null); setMuted(false); mutedRef.current = false; setQuiet(false); setDemo(false);
     turnsRef.current = []; setTurns([]); setLeft(CALL_SECONDS); deadline.current = 0;
     generating.current = dropping.current = heard.current = false;
     let engine: AudioEngine;
     try { engine = new AudioEngine(); } catch { setError("audio"); return; }
-    const l: Live = { level, targets, engine, rec: new SpeechRecorder(MAX_AUDIO_BYTES), demo: false, ended: false };
+    const l: Live = { level, targets, engine, demo: false, ended: false };
     live.current = l;
     setStatus("connecting");
     engine.onDrained = () => { if (statusRef.current === "speaking" && !generating.current) setStatus("listening"); };
@@ -85,7 +85,7 @@ export function useCall(onEnd: (r: CallResult) => void) {
     // Ask for the token while the microphone prompt is still on screen.
     const grant = fetch("/api/session", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode, level, practiceId, targets }), signal: AbortSignal.timeout(20_000),
+      body: JSON.stringify({ mode, level, practiceId, targets, focus }), signal: AbortSignal.timeout(20_000),
     }).then(async (res) => {
       const data = await res.json().catch(() => ({ error: "provider" }));
       if (!res.ok) throw new Error(data.error ?? "provider");
@@ -100,8 +100,6 @@ export function useCall(onEnd: (r: CallResult) => void) {
           if (mutedRef.current) { setLevel(0); return; }
           setLevel(rms);
           l.voice?.sendAudio(pcm);
-          // Skip recording while the mentor is audible unless the learner is clearly talking over them.
-          if (!engine.playing || rms > 0.05) l.rec.push(pcm, rms);
           const now = Date.now();
           if (rms > 0.015 && !engine.playing) {
             lastVoice.current = now; heard.current = true; quietSince.current = now; setQuiet(false);
@@ -164,7 +162,7 @@ export function useCall(onEnd: (r: CallResult) => void) {
     const l = live.current;
     if (!l) return;
     l.ended = true; live.current = null;
-    l.voice?.close(); l.engine.close(); l.rec.clear(); setStatus("idle");
+    l.voice?.close(); l.engine.close(); setStatus("idle");
   }, [setStatus]);
 
   const interrupt = useCallback(() => {
