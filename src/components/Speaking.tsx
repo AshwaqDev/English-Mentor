@@ -119,7 +119,8 @@ export function LevelChart({ p, t, lang }: { p: Progress; t: Ui; lang: Lang }) {
         <text x={W - R} y={H - 6} textAnchor="end" className="fill-soft text-[10px]">{fmt(p.timeline.at(-1)!.at)}</text>
       </svg>
       <ol dir="ltr" className="mt-2 flex flex-wrap items-center gap-1 text-xs text-soft" aria-label={t.levelPath}>
-        {p.timeline.map((d, i) => <li key={d.at}>{i > 0 && <span aria-hidden>→ </span>}<span className="rounded bg-paper px-1.5 py-0.5 font-medium text-ink" title={fmt(d.at)}>{d.cefr}</span></li>)}
+        {/* Only level changes: A1 → A2, not A1 → A2 → A2 → A2. */}
+        {p.timeline.filter((d, i, a) => i === 0 || d.cefr !== a[i - 1].cefr).map((d, i) => <li key={d.at}>{i > 0 && <span aria-hidden>→ </span>}<span className="rounded bg-paper px-1.5 py-0.5 font-medium text-ink" title={fmt(d.at)}>{d.cefr}</span></li>)}
       </ol>
     </figure>
   );
