@@ -4,7 +4,7 @@ import { topics } from "@/content/topics";
 import { diffWords } from "@/lib/diff";
 import type { Mistake } from "@/lib/mistakes";
 import type { PlanFocus, StoredPlan, planStatus } from "@/lib/plan";
-import { Ar, Marked, Play } from "./ReportView";
+import { Ar, Fold, Marked, Play } from "./ReportView";
 
 export type PlanState = "idle" | "busy" | "error";
 
@@ -30,7 +30,7 @@ export default function PlanView({ stored, status, state, mistakes, next, t, lan
         <Ar text={plan.noteAr} className="mt-2 text-lg leading-relaxed" />
       </section>
 
-      <h2 className="text-lg font-bold">🎯 {t.planFocus}</h2>
+      <h2 className="pt-2 text-lg font-bold">🎯 {t.planFocus}</h2>
       {plan.focus.map((f, i) => {
         const d = f.example.said && f.example.natural ? diffWords(f.example.said, f.example.natural) : null;
         return (
@@ -46,24 +46,27 @@ export default function PlanView({ stored, status, state, mistakes, next, t, lan
               {done(f) && <span className="shrink-0 rounded-full bg-sea/15 px-2.5 py-0.5 text-sm font-medium text-sea">✅ {t.improved}</span>}
             </div>
             <div className="space-y-3 px-4 pb-4">
-              <Ar text={f.whyAr} className="text-soft" />
-              {d && <div className="rounded-xl bg-paper px-3 py-2">
-                <p dir="ltr" lang="en" className="text-soft"><span aria-hidden className="me-1 text-rose">✗</span><Marked pieces={d.said} cls="text-rose line-through decoration-2" /></p>
-                <div className="flex items-center justify-between gap-2">
-                  <p dir="ltr" lang="en" className="font-medium"><span aria-hidden className="me-1 text-sea">✓</span><Marked pieces={d.natural} cls="rounded bg-sea/15 px-0.5 text-sea" /></p>
-                  <Play text={f.example.natural} label={t.play} />
-                </div>
-              </div>}
-              <div>
-                <p className="text-xs font-medium text-soft">{t.theRule}</p>
-                <Ar text={f.lessonAr} className="mt-1" />
-                {f.examples.map((x, k) => <p key={k} dir="ltr" lang="en" className="mt-1 text-start">• {x}</p>)}
-              </div>
-              <div className="rounded-xl border-2 border-dashed border-sea/40 p-3">
-                <p className="text-xs font-medium text-sea">📝 {t.planTask}</p>
+              <div className="rounded-xl bg-paper p-3">
+                <p className="text-xs font-medium text-soft">📝 {t.planTask}</p>
                 <Ar text={f.taskAr} className="mt-1 font-medium" />
               </div>
               <button onClick={() => onPractice(f)} className="min-h-12 w-full rounded-xl bg-sun font-bold">▶️ {t.planPractice}</button>
+            </div>
+            <div className="border-t border-line px-4">
+              <Fold title={t.planLesson}>
+                <div className="space-y-3">
+                  <Ar text={f.whyAr} className="text-soft" />
+                  {d && <div className="rounded-xl bg-paper px-3 py-2">
+                    <p dir="ltr" lang="en" className="text-soft"><span aria-hidden className="me-1 text-rose">✗</span><Marked pieces={d.said} cls="text-rose line-through decoration-2" /></p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p dir="ltr" lang="en" className="font-medium"><span aria-hidden className="me-1 text-sea">✓</span><Marked pieces={d.natural} cls="rounded bg-sea/15 px-0.5 text-sea" /></p>
+                      <Play text={f.example.natural} label={t.play} />
+                    </div>
+                  </div>}
+                  <Ar text={f.lessonAr} />
+                  {f.examples.map((x, k) => <p key={k} dir="ltr" lang="en" className="text-start">• {x}</p>)}
+                </div>
+              </Fold>
             </div>
           </article>
         );

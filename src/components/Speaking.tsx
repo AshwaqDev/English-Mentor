@@ -1,17 +1,17 @@
 "use client";
 import type { Lang, Ui } from "@/content/ui";
 import type { Expression, Expressions } from "@/lib/expressions";
-import type { Progress, Trend, Verdict } from "@/lib/progress";
+import type { Progress, Trend } from "@/lib/progress";
 import { skills, type Speaking } from "@/lib/report-schema";
 
 /** CEFR level plus skill bars. `change` adds arrows against the previous call. */
-export function SpeakingCard({ s, t, title, note, change }: { s: Speaking; t: Ui; title: string; note: string; change?: Progress["change"] }) {
+export function SpeakingCard({ s, t, title, note, change, bare = false }: { s: Speaking; t: Ui; title: string; note?: string; change?: Progress["change"]; bare?: boolean }) {
   return (
-    <section className="rounded-2xl bg-card p-5" aria-label={title}>
+    <section className={bare ? "" : "rounded-2xl bg-card p-5"} aria-label={title}>
       <div className="flex items-start justify-between gap-4">
         <div>
           <h2 className="font-bold">{title}</h2>
-          <p className="mt-1 text-sm text-soft">{note}</p>
+          {note && <p className="mt-1 text-sm text-soft">{note}</p>}
         </div>
         <div className="shrink-0 text-center">
           <p dir="ltr" className="text-3xl font-bold text-sea">{s.cefr}</p>
@@ -45,7 +45,6 @@ export function SpeakingCard({ s, t, title, note, change }: { s: Speaking; t: Ui
 export function ProgressCard({ p, t, lang }: { p: Progress; t: Ui; lang: Lang }) {
   return (
     <div className="space-y-3">
-      <LevelSummary p={p} t={t} />
       {p.timeline.length > 1 && <LevelChart p={p} t={t} lang={lang} />}
       <SpeakingCard s={p.latest} t={t} title={t.lastCall} note={p.calls > 1 ? t.fromCalls : t.estimate} change={p.change} />
     </div>
@@ -59,29 +58,25 @@ export function TrendChip({ trend, t }: { trend: Trend; t: Ui }) {
   return <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-bold ${cls}`}><span aria-hidden>{icon}</span>{t[`trend_${trend}`]}</span>;
 }
 
-/** Level over recent calls, its trend, and how close the next level is. Shown on the home page and in Progress. */
-export function LevelSummary({ p, t, compact = false }: { p: Progress; t: Ui; compact?: boolean }) {
+/** Home page: level, trend and the plan's focus in one small card. Each half opens its tab. */
+export function HomeLevel({ p, focus, t, lang, onLevel, onFocus }: { p: Progress; focus?: React.ReactNode; t: Ui; lang: Lang; onLevel: () => void; onFocus: () => void }) {
   const pct = Math.round(p.toNext * 100);
+  const chevron = <span aria-hidden className="ms-auto text-soft">{lang === "ar" ? "‹" : "›"}</span>;
   return (
-    <div className={compact ? "" : "rounded-2xl bg-card p-5"}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="flex items-baseline gap-2">
-          <span className="text-sm text-soft">{t.levelNow}</span>
-          <b dir="ltr" className="text-2xl text-sea">{p.level}</b>
-          <span className="text-sm text-soft">{t[`cefr_${p.level}`]}</span>
-        </p>
-        {p.trend && <TrendChip trend={p.trend} t={t} />}
-      </div>
-      <div className="mt-3">
-        <div className="flex justify-between text-xs text-soft">
-          <span dir="ltr">{p.level}</span>
-          <span>{p.next ? <>{pct}% {t.toward} <b dir="ltr" className="text-ink">{p.next}</b></> : t.topLevel}</span>
-        </div>
-        <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-paper" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={p.next ? `${t.toward} ${p.next}` : t.topLevel}>
-          <div className="h-full rounded-full bg-sun" style={{ width: `${Math.max(4, pct)}%` }} />
-        </div>
-      </div>
-      <p className="mt-2 text-xs text-soft">{p.early ? t.earlyNote : t.recentNote}</p>
+    <div className="mx-auto mt-5 w-full max-w-sm overflow-hidden rounded-2xl bg-card text-start">
+      <button onClick={onLevel} className="block w-full p-4 text-start" aria-label={`${t.levelNow} ${p.level}${p.trend ? `, ${t[`trend_${p.trend}`]}` : ""}. ${t.seeProgress}`}>
+        <span className="flex items-center justify-between gap-2">
+          <span className="flex items-baseline gap-2"><span className="text-sm text-soft">{t.levelNow}</span><b dir="ltr" className="text-2xl text-sea">{p.level}</b></span>
+          {p.trend && <TrendChip trend={p.trend} t={t} />}
+        </span>
+        <span className="mt-3 flex items-center gap-2 text-xs">
+          <span className="h-2 flex-1 overflow-hidden rounded-full bg-paper"><span className="block h-full rounded-full bg-sun" style={{ width: `${Math.max(4, pct)}%` }} /></span>
+          {p.next ? <bdi dir="ltr" className="font-bold">{p.next}</bdi> : <span aria-hidden>🏆</span>}
+        </span>
+      </button>
+      {focus && <button onClick={onFocus} className="flex min-h-12 w-full items-center gap-1.5 border-t border-line px-4 text-start text-sm">
+        <span aria-hidden>🎯</span><span className="text-soft">{t.focusNow}:</span>{focus}{chevron}
+      </button>}
     </div>
   );
 }
@@ -97,9 +92,9 @@ export function LevelChart({ p, t, lang }: { p: Progress; t: Ui; lang: Lang }) {
   const fmt = (at: number) => new Intl.DateTimeFormat(lang === "ar" ? "ar-u-ca-gregory-nu-latn" : "en", { day: "numeric", month: "short" }).format(at);
   return (
     <figure dir="ltr" className="rounded-2xl bg-card p-4">
-      <figcaption dir={lang === "ar" ? "rtl" : "ltr"}>
+      <figcaption dir={lang === "ar" ? "rtl" : "ltr"} className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-bold">{t.levelPath}</p>
-        <p className="text-sm text-soft">{t.chartNote}</p>
+        <span className="flex items-center gap-2"><b dir="ltr" className="text-xl text-sea">{p.level}</b>{p.trend && <TrendChip trend={p.trend} t={t} />}</span>
       </figcaption>
       <svg viewBox={`0 0 ${W} ${H}`} className="mt-3 w-full" role="img" aria-label={`${t.levelPath}: ${p.timeline.map((d) => d.cefr).join(", ")}`}>
         {bands.map((b, i) => (
@@ -123,27 +118,6 @@ export function LevelChart({ p, t, lang }: { p: Progress; t: Ui; lang: Lang }) {
         {p.timeline.filter((d, i, a) => i === 0 || d.cefr !== a[i - 1].cefr).map((d, i) => <li key={d.at}>{i > 0 && <span aria-hidden>→ </span>}<span className="rounded bg-paper px-1.5 py-0.5 font-medium text-ink" title={fmt(d.at)}>{d.cefr}</span></li>)}
       </ol>
     </figure>
-  );
-}
-
-/** Top of a report: did this call go better or worse than the ones before it? */
-export function VerdictCard({ v, t, focus }: { v: Verdict; t: Ui; focus?: string }) {
-  const moved = skills.filter((k) => v.change[k]);
-  const tone = v.trend === "up" ? "bg-sea/10" : v.trend === "down" ? "bg-rose/10" : "bg-card";
-  return (
-    <section className={`rounded-2xl p-4 ${tone}`} aria-label={t.verdict}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-bold">{t[`v_${v.trend}`]}</p>
-        <TrendChip trend={v.trend} t={t} />
-      </div>
-      <p className="mt-1 text-sm text-soft">{t.vsRecent}</p>
-      {moved.length > 0 && <ul className="mt-2 flex flex-wrap gap-2 text-sm">
-        {moved.map((k) => { const d = v.change[k]!; return (
-          <li key={k} className="rounded-full bg-card px-3 py-0.5">{t[`skill_${k}`]} <b dir="ltr" className={d > 0 ? "text-sea" : "text-rose"}>{d > 0 ? `+${d}` : d}</b></li>
-        ); })}
-      </ul>}
-      <p className="mt-2 text-sm">{t[`v_${v.trend}Note`]}{focus && v.trend !== "up" && <> <b>{focus}</b></>}</p>
-    </section>
   );
 }
 

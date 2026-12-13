@@ -5,12 +5,17 @@ import { diffWords, type Piece } from "@/lib/diff";
 import type { Saved } from "@/lib/history";
 import type { StoredReport, TargetResult, Upgrade } from "@/lib/report-schema";
 import type { Verdict } from "@/lib/progress";
-import { SpeakingCard, VerdictCard } from "./Speaking";
+import { SpeakingCard, TrendChip } from "./Speaking";
+
+const SHOW_CORRECTIONS = 3, SHOW_UPGRADES = 2;
 
 export default function ReportView({ saved, t, lang, lost, next, verdict, focus, onClose, onBack }: { saved: Saved; t: Ui; lang: Lang; lost: boolean; next: string[]; verdict: Verdict | null; focus?: string; onClose: () => void; onBack?: () => void }) {
   const r = saved.report;
+  const [allFixes, setAllFixes] = useState(false);
+  const [allUps, setAllUps] = useState(false);
   useEffect(() => { window.scrollTo(0, 0); return () => window.speechSynthesis?.cancel(); }, []);
-  const used = r.targets?.filter((x) => x.status !== "not_used").length ?? 0;
+  const fixes = allFixes ? r.corrections : r.corrections.slice(0, SHOW_CORRECTIONS);
+  const ups = r.upgrades ? (allUps ? r.upgrades : r.upgrades.slice(0, SHOW_UPGRADES)) : [];
   return (
     <main className="space-y-8 pb-6">
       <div>
@@ -21,28 +26,19 @@ export default function ReportView({ saved, t, lang, lost, next, verdict, focus,
         {lost && <p className="mt-2 text-rose">{t.lostNote}</p>}
       </div>
 
+      {/* One card answers the two questions a learner has: what to remember, and how it went. */}
       <section className="rounded-3xl bg-sun/25 p-5" aria-label={t.takeaway}>
         {r.takeawayAr ? (<>
           <p className="text-sm font-medium">💡 {t.takeaway}</p>
           <Ar text={r.takeawayAr} className="mt-2 text-xl font-bold leading-relaxed" />
-          <Ar text={r.summaryAr} className="mt-3 text-soft" />
         </>) : <Ar text={r.summaryAr} className="text-lg" />}
-        <ul className="mt-4 flex flex-wrap gap-2 text-sm">
-          {r.speaking && <Stat>{t.levelChip} <b dir="ltr">{r.speaking.cefr}</b></Stat>}
-          <Stat>✏️ <b>{r.corrections.length}</b> {t.n_corrections}</Stat>
-          {r.upgrades && <Stat>✨ <b>{r.upgrades.length}</b> {t.n_upgrades}</Stat>}
-          {!!r.targets?.length && <Stat>🎯 <b dir="ltr">{used}/{r.targets.length}</b> {t.n_targets}</Stat>}
-        </ul>
+        {(r.speaking || verdict) && <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-ink/10 pt-3 text-sm">
+          {r.speaking && <span className="rounded-full bg-card px-3 py-0.5">{t.levelChip} <b dir="ltr">{r.speaking.cefr}</b></span>}
+          {verdict && <><TrendChip trend={verdict.trend} t={t} /><span>{t[`v_${verdict.trend}`]}</span></>}
+        </div>}
+        {verdict && verdict.trend !== "up" && focus && <p className="mt-2 text-sm">{t[`v_${verdict.trend}Note`]} <b>{focus}</b></p>}
+        {r.strengthsAr[0] && <p className="mt-2 flex gap-1.5 text-sm"><span aria-hidden className="text-sea">✓</span><Ar as="span" text={r.strengthsAr[0]} /></p>}
       </section>
-
-      {verdict && <VerdictCard v={verdict} t={t} focus={focus} />}
-
-      {r.strengthsAr.length > 0 && <section>
-        <h2 className="text-lg font-bold">{t.strengths}</h2>
-        <ul className="mt-2 space-y-2">
-          {r.strengthsAr.map((s, i) => <li key={i} className="flex gap-2 rounded-2xl bg-sea/10 px-4 py-3"><span aria-hidden className="text-sea">✓</span><Ar text={s} /></li>)}
-        </ul>
-      </section>}
 
       {!!r.targets?.length && <section>
         <h2 className="text-lg font-bold">🎯 {t.targets}</h2>
@@ -53,42 +49,59 @@ export default function ReportView({ saved, t, lang, lost, next, verdict, focus,
         <Heading icon="✏️" title={t.corrections} n={r.corrections.length} />
         {!r.corrections.length && <p className="mt-2 rounded-2xl bg-sea/10 px-4 py-3">{t.noMistakes}</p>}
         <div className="mt-3 space-y-4">
-          {r.corrections.map((c, i) => <Correction key={i} c={c} t={t} />)}
+          {fixes.map((c, i) => <Correction key={i} c={c} t={t} />)}
         </div>
+        {r.corrections.length > SHOW_CORRECTIONS && <ShowAll open={allFixes} n={r.corrections.length} t={t} onClick={() => setAllFixes(!allFixes)} />}
       </section>
 
-      {!!r.upgrades?.length && <section>
-        <Heading icon="✨" title={t.upgrades} n={r.upgrades.length} />
-        <p className="text-sm text-soft">{t.upgradesNote}</p>
-        <div className="mt-3 space-y-3">{r.upgrades.map((u, i) => <UpgradeCard key={i} u={u} t={t} />)}</div>
+      {ups.length > 0 && <section>
+        <Heading icon="✨" title={t.upgrades} n={r.upgrades!.length} />
+        <div className="mt-3 space-y-3">{ups.map((u, i) => <UpgradeCard key={i} u={u} t={t} />)}</div>
+        {r.upgrades!.length > SHOW_UPGRADES && <ShowAll open={allUps} n={r.upgrades!.length} t={t} onClick={() => setAllUps(!allUps)} />}
       </section>}
 
-      {next.length > 0 && !saved.demo && <section className="rounded-3xl border-2 border-dashed border-sea/40 p-5">
-        <h2 className="text-lg font-bold">📅 {t.nextTitle}</h2>
-        <p className="mt-1 text-sm text-soft">{t.nextNote}</p>
-        <ul dir="ltr" className="mt-3 flex flex-wrap gap-2">
+      {next.length > 0 && !saved.demo && <section className="rounded-2xl border-2 border-dashed border-sea/40 p-4">
+        <h2 className="font-bold">📅 {t.nextTitle}</h2>
+        <ul dir="ltr" className="mt-2 flex flex-wrap gap-2">
           {next.map((x) => <li key={x} lang="en" className="rounded-xl bg-sea/10 px-3 py-1 font-medium text-sea">{x}</li>)}
         </ul>
       </section>}
 
-      {r.speaking && <SpeakingCard s={r.speaking} t={t} title={t.speakingLevel} note={t.estimate} />}
-
-      {!!r.pronunciation?.length && <section>
-        <Heading icon="🔊" title={t.pron} n={r.pronunciation.length} />
-        <p className="text-sm text-soft">{t.pronNote}</p>
-        {r.pronunciation.map((p, i) => (
-          <div key={i} className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-card p-4">
-            <div><p dir="ltr" lang="en" className="font-bold">{p.word}</p><Ar text={p.hintAr} /></div><Play text={p.word} label={t.play} />
-          </div>
-        ))}
-      </section>}
-
-      <details>
-        <summary className="min-h-11 cursor-pointer font-medium">{t.transcript}</summary>
-        {saved.turns.map((x, i) => <p key={i} className="mt-2"><span className="text-xs text-soft">{x.role === "user" ? t.you : t.mentor}</span><span dir="auto" className="block">{x.text}</span></p>)}
-      </details>
+      <div className="divide-y divide-line rounded-2xl bg-card px-4">
+        {r.speaking && <Fold title={`📊 ${t.levelDetail}`}>
+          {r.takeawayAr && <Ar text={r.summaryAr} className="mb-3 text-soft" />}
+          <SpeakingCard s={r.speaking} t={t} title={t.speakingLevel} change={verdict?.change} bare />
+          {!!r.pronunciation?.length && <div className="mt-4">
+            <p className="text-sm font-medium">🔊 {t.pron}</p>
+            {r.pronunciation.map((p, i) => (
+              <div key={i} className="mt-2 flex items-center justify-between gap-3">
+                <div><p dir="ltr" lang="en" className="font-bold">{p.word}</p><Ar text={p.hintAr} className="text-sm" /></div><Play text={p.word} label={t.play} />
+              </div>
+            ))}
+          </div>}
+        </Fold>}
+        <Fold title={`💬 ${t.transcript}`}>
+          {saved.turns.map((x, i) => <p key={i} className="mt-2"><span className="text-xs text-soft">{x.role === "user" ? t.you : t.mentor}</span><span dir="auto" className="block">{x.text}</span></p>)}
+        </Fold>
+      </div>
       <button onClick={onClose} className="min-h-14 w-full rounded-xl bg-sun font-bold">{t.again}</button>
     </main>
+  );
+}
+
+function ShowAll({ open, n, t, onClick }: { open: boolean; n: number; t: Ui; onClick: () => void }) {
+  return <button onClick={onClick} aria-expanded={open} className="mt-3 min-h-11 w-full rounded-xl border border-line font-medium text-sea">{open ? t.showLess : `${t.showAll} (${n})`}</button>;
+}
+
+/** A closed section: the title row is the tap target, the content opens below it. */
+export function Fold({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <details className="group">
+      <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between font-medium">
+        {title}<span aria-hidden className="text-soft transition group-open:rotate-180">▾</span>
+      </summary>
+      <div className="pb-4">{children}</div>
+    </details>
   );
 }
 
@@ -98,10 +111,6 @@ export function Ar({ text, className, as: Tag = "p" }: { text: string; className
   return <Tag dir="rtl" className={className}>{text.split(LATIN).map((x, i) => i % 2 ? <bdi key={i} dir="ltr" lang="en">{x}</bdi> : x)}</Tag>;
 }
 
-function Stat({ children }: { children: React.ReactNode }) {
-  return <li className="rounded-full bg-card px-3 py-1">{children}</li>;
-}
-
 function Heading({ icon, title, n }: { icon: string; title: string; n: number }) {
   return <h2 className="flex items-center gap-2 text-lg font-bold"><span aria-hidden>{icon}</span>{title}
     {n > 0 && <span className="rounded-full bg-ink px-2 text-sm text-white tabular-nums">{n}</span>}</h2>;
@@ -109,7 +118,7 @@ function Heading({ icon, title, n }: { icon: string; title: string; n: number })
 
 function Correction({ c, t }: { c: StoredReport["corrections"][number]; t: Ui }) {
   const d = diffWords(c.said, c.natural);
-  const more = c.mistakeAr || c.causeAr || c.rule || c.pattern || c.examples?.length;
+  const more = c.mistakeAr || c.causeAr || c.pattern || c.examples?.length;
   return (
     <article className="overflow-hidden rounded-2xl bg-card">
       <div className="p-4">
@@ -123,8 +132,7 @@ function Correction({ c, t }: { c: StoredReport["corrections"][number]; t: Ui })
           <Ar text={c.tipAr} />
         </div>
       </div>
-      {c.quiz?.question && <div className="px-4 pb-4"><Quiz q={c.quiz} t={t} /></div>}
-      {more && <details className="group border-t border-line">
+      {(more || c.quiz?.question) && <details className="group border-t border-line">
         <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-4 text-sm font-medium text-sea">
           {t.learnMore}<span aria-hidden className="transition group-open:rotate-180">▾</span>
         </summary>
@@ -135,6 +143,7 @@ function Correction({ c, t }: { c: StoredReport["corrections"][number]; t: Ui })
           {!!c.examples?.length && <Block title={t.examples}>
             {c.examples.map((x, k) => <p key={k} dir="ltr" lang="en">{x}</p>)}
           </Block>}
+          {c.quiz?.question && <Quiz q={c.quiz} t={t} />}
         </div>
       </details>}
     </article>

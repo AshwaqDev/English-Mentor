@@ -13,7 +13,7 @@ import CallView from "./CallView";
 import ReportView, { Ar } from "./ReportView";
 import Journey, { type Tab } from "./Journey";
 import type { PlanState } from "./Plan";
-import { LevelSummary } from "./Speaking";
+import { HomeLevel } from "./Speaking";
 import { progressFrom, verdictFor } from "@/lib/progress";
 import { loadPlan, planInputFrom, planSchema, planStatus, savePlan, type PlanFocus, type StoredPlan } from "@/lib/plan";
 import { topics } from "@/content/topics";
@@ -159,16 +159,10 @@ export default function App() {
           <section className="pt-4 text-center">
             <h1 className="text-3xl font-bold text-balance">{t.title}</h1>
             <p className="mt-2 text-soft">{t.sub}</p>
-            {progress ? (
-              <button onClick={() => openJourney("progress")} aria-label={`${t.levelNow} ${progress.level}. ${t.seeProgress}`} className="mx-auto mt-5 block w-full max-w-sm rounded-2xl bg-card p-4 text-start">
-                <LevelSummary p={progress} t={t} compact />
-              </button>
-            ) : <p className="mx-auto mt-5 max-w-sm rounded-2xl border-2 border-dashed border-line p-3 text-sm text-soft">{t.noLevelYet}</p>}
-            {plan && status.unlocked && (
-              <button onClick={() => openJourney("plan")} className="mx-auto mt-2 flex min-h-11 w-full max-w-sm items-center justify-center gap-1 rounded-xl bg-sun/25 px-3 text-sm">
-                🎯 {t.focusNow}: <Ar as="span" text={plan.plan.focus[0].titleAr} className="font-bold" />
-              </button>
-            )}
+            {progress
+              ? <HomeLevel p={progress} t={t} lang={lang} onLevel={() => openJourney("progress")} onFocus={() => openJourney("plan")}
+                  focus={plan && status.unlocked ? <Ar as="span" text={plan.plan.focus[0].titleAr} className="truncate font-bold" /> : undefined} />
+              : <p className="mx-auto mt-5 max-w-sm text-sm text-soft">{t.noLevelYet}</p>}
             <button onClick={() => { setNotice(null); setFocusRun(null); void call.start(mode, level, practiceId, expressions.active.map((e) => e.text)); }}
               className="orb mx-auto mt-8 grid size-44 place-items-center rounded-full bg-sun text-2xl font-bold shadow-[0_0_0_14px_#ffb23833] hover:shadow-[0_0_0_20px_#ffb23833] active:scale-95">{t.start}</button>
             {alertText && <p role="alert" className="mt-8 rounded-xl bg-card p-4 text-rose">{alertText}</p>}
@@ -204,16 +198,8 @@ export default function App() {
           </section>
 
           {history.length > 0 && (
-            <button onClick={() => openJourney()} className="mt-10 flex w-full items-center justify-between gap-4 rounded-2xl bg-card p-4 text-start">
-              <span>
-                <span className="block font-bold">📈 {t.journey}</span>
-                <span className="mt-1 flex flex-wrap gap-x-3 text-sm text-soft">
-                  {progress && <span>{t.levelChip} <b dir="ltr" className="text-ink">{progress.latest.cefr}</b></span>}
-                  <span>{t.tab_calls} <b className="text-ink">{history.length}</b></span>
-                  {mistakes.some((m) => !m.improved) && <span>{t.tab_mistakes} <b className="text-ink">{mistakes.filter((m) => !m.improved).length}</b></span>}
-                  {expressions.active.length > 0 && <span>{t.tab_expr} <b className="text-ink">{expressions.active.length}</b></span>}
-                </span>
-              </span>
+            <button onClick={() => openJourney()} className="mt-10 flex min-h-14 w-full items-center justify-between gap-4 rounded-2xl bg-card px-4 text-start">
+              <span className="font-bold">📈 {t.journey}</span>
               <span aria-hidden className="text-xl text-soft">{lang === "ar" ? "‹" : "›"}</span>
             </button>
           )}
