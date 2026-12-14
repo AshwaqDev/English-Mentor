@@ -77,7 +77,7 @@ function CardRow({ c, t, onHide }: { c: Card; t: Ui; onHide: () => void }) {
       <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4">
         <span className="min-w-0">
           <bdi dir="ltr" lang="en" className="block truncate font-bold">{c.text}</bdi>
-          <span className="block text-xs text-soft">{t[`k_${c.kind}`]}</span>
+          <span className="block text-xs text-soft">{c.saved && "⭐ "}{t[`k_${c.kind}`]}</span>
         </span>
         <span className="flex shrink-0 items-center gap-2">
           <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${stageTone[s]}`}>{t[`nb_${s}`]}</span>
@@ -151,7 +151,7 @@ export function ReviewView({ cards, nextAt, t, lang, onAnswer, onClose }: {
       </div>
 
       <section className="flex min-h-72 flex-col justify-center rounded-3xl bg-card p-6 text-center" aria-live="polite">
-        <span className="mx-auto rounded-full bg-paper px-3 py-0.5 text-xs font-medium text-soft">{t[`k_${c.kind}`]}</span>
+        <span className="mx-auto rounded-full bg-paper px-3 py-0.5 text-xs font-medium text-soft">{c.saved && "⭐ "}{t[`k_${c.kind}`]}</span>
         {c.kind === "upgrade" ? (<>
           <p className="mt-4 text-sm text-soft">{t.sayBetter}</p>
           <p dir="ltr" lang="en" className="mt-2 text-xl">“{c.said}”</p>

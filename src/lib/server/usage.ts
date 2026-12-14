@@ -12,10 +12,12 @@ const limits = () => {
   const siteCalls = num(process.env.DAILY_CALLS_SITE, 30);
   // A report follows each call; allow a couple of retries.
   // A plan is written every few calls, plus the odd manual refresh.
-  return { perVisitorCalls, siteCalls, perVisitorReports: perVisitorCalls + 3, siteReports: siteCalls + 10, perVisitorPlans: 4, sitePlans: siteCalls };
+  return { perVisitorCalls, siteCalls, perVisitorReports: perVisitorCalls + 3, siteReports: siteCalls + 10, perVisitorPlans: 4, sitePlans: siteCalls,
+    // A short answer per line the learner saves from a report afterwards.
+    perVisitorExplains: 20, siteExplains: siteCalls * 4 };
 };
 
-type Kind = "call" | "report" | "plan";
+type Kind = "call" | "report" | "plan" | "explain";
 let day = "";
 const counts = new Map<string, number>();
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Riyadh" });
@@ -33,7 +35,10 @@ export function take(kind: Kind, visitor: string): UsageResult {
   if (!usageEnabled()) return { ok: true, release: () => {} };
   roll();
   const l = limits();
-  const [mine, site] = kind === "call" ? [l.perVisitorCalls, l.siteCalls] : kind === "plan" ? [l.perVisitorPlans, l.sitePlans] : [l.perVisitorReports, l.siteReports];
+  const [mine, site] = {
+    call: [l.perVisitorCalls, l.siteCalls], report: [l.perVisitorReports, l.siteReports],
+    plan: [l.perVisitorPlans, l.sitePlans], explain: [l.perVisitorExplains, l.siteExplains],
+  }[kind];
   const vk = `${kind}:${visitor}`, sk = `${kind}:*`;
   if ((counts.get(sk) ?? 0) >= site) return { ok: false, error: "site_limit" };
   if ((counts.get(vk) ?? 0) >= mine) return { ok: false, error: "limit" };

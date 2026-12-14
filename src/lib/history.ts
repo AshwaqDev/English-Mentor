@@ -13,4 +13,10 @@ export function saveHistory(item: Saved): Saved[] {
   try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* storage full or blocked */ }
   return all;
 }
+/** Replaces one saved call, e.g. after the learner saves a line from its report. */
+export function updateHistory(item: Saved): Saved[] {
+  const all = loadHistory().map((h) => h.id === item.id ? item : h);
+  try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* storage full or blocked */ }
+  return all;
+}
 export function clearHistory() { try { localStorage.removeItem(KEY); } catch { /* blocked */ } }

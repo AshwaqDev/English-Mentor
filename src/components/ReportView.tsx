@@ -10,10 +10,12 @@ import { SpeakingCard, TrendChip } from "./Speaking";
 
 const SHOW_CORRECTIONS = 3, SHOW_UPGRADES = 2;
 
-export default function ReportView({ saved, t, lang, lost, next, verdict, focus, hidden, onHide, onClose, onBack }: {
+export default function ReportView({ saved, t, lang, lost, next, verdict, focus, hidden, onHide, onSaveLine, onClose, onBack }: {
   saved: Saved; t: Ui; lang: Lang; lost: boolean; next: string[]; verdict: Verdict | null; focus?: string;
   /** Keys of notebook phrases the learner marked as already known. */
-  hidden: Set<string>; onHide: (key: string, hidden: boolean) => void; onClose: () => void; onBack?: () => void;
+  hidden: Set<string>; onHide: (key: string, hidden: boolean) => void;
+  /** Saves one of Nour's lines from the transcript; resolves false if it failed. */
+  onSaveLine: (index: number) => Promise<boolean>; onClose: () => void; onBack?: () => void;
 }) {
   const r = saved.report;
   const [allFixes, setAllFixes] = useState(false);
@@ -94,7 +96,10 @@ export default function ReportView({ saved, t, lang, lost, next, verdict, focus,
           </div>}
         </Fold>}
         <Fold title={`💬 ${t.transcript}`}>
-          {saved.turns.map((x, i) => <p key={i} className="mt-2"><span className="text-xs text-soft">{x.role === "user" ? t.you : t.mentor}</span><span dir="auto" className="block">{x.text}</span></p>)}
+          {!saved.demo && <p className="text-xs text-soft">{t.saveHintAfter}</p>}
+          {saved.turns.map((x, i) => x.role === "mentor" && !saved.demo
+            ? <MentorLine key={i} text={x.text} star={!!x.star} t={t} onSave={() => onSaveLine(i)} />
+            : <p key={i} className="mt-2"><span className="text-xs text-soft">{x.role === "user" ? t.you : t.mentor}</span><span dir="auto" className="block">{x.text}</span></p>)}
         </Fold>
       </div>
       <button onClick={onClose} className="min-h-14 w-full rounded-xl bg-sun font-bold">{t.again}</button>
@@ -186,6 +191,7 @@ function NewCard({ x, t, known, onKnown }: { x: NewItem; t: Ui; known: boolean; 
     <article className={`rounded-2xl bg-card p-4 ${known ? "opacity-60" : ""}`}>
       <div className="flex items-center justify-between gap-3">
         <p className="flex flex-wrap items-center gap-2">
+          {x.saved && <span className="rounded-full bg-sun/40 px-2 text-xs font-medium">⭐ {t.youSaved}</span>}
           <bdi dir="ltr" lang="en" className="text-lg font-bold">{x.text}</bdi>
           <span className="rounded-md bg-paper px-1.5 text-xs font-medium">{t[`k_${x.kind}`]} · <span dir="ltr">{x.cefr}</span></span>
         </p>
@@ -198,6 +204,22 @@ function NewCard({ x, t, known, onKnown }: { x: NewItem; t: Ui; known: boolean; 
         <button onClick={() => onKnown(!known)} className="min-h-11 px-1 text-soft underline">{known ? t.undo : `✕ ${t.iKnow}`}</button>
       </div>}
     </article>
+  );
+}
+
+/** One of Nour's lines in the transcript, with a star to save it. */
+function MentorLine({ text, star, t, onSave }: { text: string; star: boolean; t: Ui; onSave: () => Promise<boolean> }) {
+  const [state, setState] = useState<"idle" | "busy" | "error">("idle");
+  const save = async () => { setState("busy"); setState(await onSave().catch(() => false) ? "idle" : "error"); };
+  return (
+    <div className={`mt-2 flex items-start gap-2 rounded-xl ${star ? "bg-sun/25 p-2" : ""}`}>
+      <p className="min-w-0 flex-1"><span className="text-xs text-soft">{t.mentor}</span><span dir="auto" className="block">{text}</span>
+        {state === "error" && <span role="alert" className="block text-sm text-rose">{t.saveFailed}</span>}</p>
+      {star
+        ? <span role="img" aria-label={t.savedLine} className="grid size-11 shrink-0 place-items-center">⭐</span>
+        : <button onClick={() => void save()} disabled={state === "busy"} aria-label={`${t.saveLine}: ${text}`}
+            className="grid size-11 shrink-0 place-items-center rounded-lg text-xl text-soft disabled:animate-pulse">☆</button>}
+    </div>
   );
 }
 

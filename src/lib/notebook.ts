@@ -16,6 +16,8 @@ export interface Card {
   /** The better sentence (upgrades) or Nour's sentence from the call. */
   example: string;
   cefr?: string;
+  /** The learner saved it from one of Nour's lines. */
+  saved?: boolean;
   at: number;
   /** Spaced-repetition box: 0 = never reviewed, higher = longer wait. */
   box: number; due: number; reviews: number; lapses: number;
@@ -52,10 +54,7 @@ export function syncNotebook(nb: Notebook, history: Saved[]): Notebook {
   const fresh = history.filter((h) => !h.demo && !done.has(h.id)).sort((a, b) => a.at - b.at);
   if (!fresh.length) return nb;
   const cards = new Map(nb.cards.map((c) => [c.key, { ...c }]));
-  const add = (c: Omit<Card, "key" | "box" | "due" | "reviews" | "lapses" | "tried" | "owned">) => {
-    const text = cleanExpression(c.text), key = expressionKey(text);
-    if (key && !cards.has(key)) cards.set(key, { ...c, text, key, box: 0, due: c.at, reviews: 0, lapses: 0, tried: 0, owned: 0 });
-  };
+  const add = (c: CardInput) => { const card = newCard(c); if (card && !cards.has(card.key)) cards.set(card.key, card); };
   for (const h of fresh) {
     for (const x of h.report.targets ?? []) {
       const c = cards.get(expressionKey(x.expression));
@@ -64,12 +63,29 @@ export function syncNotebook(nb: Notebook, history: Saved[]): Notebook {
       if (x.status === "owned") c.owned++;
     }
     for (const u of h.report.upgrades ?? []) add({ text: u.expression, kind: "upgrade", meaningAr: u.whyAr, said: u.said, example: u.upgraded, cefr: u.cefr, at: h.at });
-    for (const n of h.report.newForYou ?? []) add({ text: n.text, kind: n.kind, meaningAr: n.meaningAr, example: n.example, cefr: n.cefr, at: h.at });
+    for (const n of h.report.newForYou ?? []) add(fromNewItem(n, h.at));
   }
   return {
     cards: [...cards.values()].sort((a, b) => b.at - a.at).slice(0, MAX_CARDS),
     calls: [...nb.calls, ...fresh.map((h) => h.id)].slice(-100),
   };
+}
+
+type CardInput = Omit<Card, "key" | "box" | "due" | "reviews" | "lapses" | "tried" | "owned">;
+function newCard(c: CardInput): Card | null {
+  const text = cleanExpression(c.text), key = expressionKey(text);
+  return key ? { ...c, text, key, box: 0, due: c.at, reviews: 0, lapses: 0, tried: 0, owned: 0 } : null;
+}
+const fromNewItem = (n: NewItem, at: number): CardInput =>
+  ({ text: n.text, kind: n.kind, meaningAr: n.meaningAr, example: n.example, cefr: n.cefr, saved: n.saved || undefined, at });
+
+/** Adds one item saved later from a report. If the phrase is already there, it is marked saved and shown again. */
+export function addItem(nb: Notebook, item: NewItem, at = Date.now()): Notebook {
+  const card = newCard(fromNewItem(item, at));
+  if (!card) return nb;
+  const old = nb.cards.find((c) => c.key === card.key);
+  if (old) return { ...nb, cards: nb.cards.map((c) => c === old ? { ...c, saved: true, hidden: false } : c) };
+  return { ...nb, cards: [card, ...nb.cards].slice(0, MAX_CARDS) };
 }
 
 export const stageOf = (c: Card): Stage => c.owned >= OWN_TO_RETIRE ? "owned" : c.reviews === 0 && c.tried === 0 ? "new" : "reviewing";

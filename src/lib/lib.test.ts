@@ -5,7 +5,7 @@ import { POST as report } from "@/app/api/report/route";
 import { POST as session } from "@/app/api/session/route";
 import { resetUsageForTests } from "./server/usage";
 import { diffWords } from "./diff";
-import { countStages, dueCards, emptyNotebook, pickTargets, review, setHidden, syncNotebook } from "./notebook";
+import { addItem, countStages, dueCards, emptyNotebook, pickTargets, review, setHidden, syncNotebook } from "./notebook";
 import { mistakesFrom } from "./mistakes";
 import type { Saved } from "./history";
 import { cleanTargets, keepGivenTargets, keepNewItems, usesExpression } from "./server/targets";
@@ -15,6 +15,8 @@ import { mockProvider } from "./server/mock";
 import { mentorPrompt, reportPrompt } from "./server/prompts";
 import { fromBase64, toBase64 } from "./voice/pcm";
 import { POST as planRoute } from "@/app/api/plan/route";
+import { POST as explain } from "@/app/api/explain/route";
+import { asksToSave, starLast } from "@/hooks/useCall";
 import { planInputFrom, planInputSchema, planSchema, planStatus } from "./plan";
 import { verdictFor } from "./progress";
 
@@ -89,7 +91,7 @@ describe("expressions", () => {
   });
   it("processes each call once, keeps Nour's new words, and survives trimmed history", () => {
     const first = call(1, ["worn out"]);
-    first.report = { ...first.report, newForYou: [{ text: "How come", kind: "question", meaningAr: "ليش", example: "How come you left?", cefr: "B1" }] };
+    first.report = { ...first.report, newForYou: [{ text: "How come", kind: "question", meaningAr: "ليش", example: "How come you left?", cefr: "B1", saved: false }] };
     const nb = sync([first]);
     expect(nb.cards.map((c) => [c.text, c.kind])).toEqual([["worn out", "upgrade"], ["How come", "question"]]);
     const again = syncNotebook(nb, [call(2, [], [["worn out", "owned"]]), first]);
@@ -112,9 +114,39 @@ describe("expressions", () => {
     expect(pickTargets(nb)).toEqual(["worn out"]);
   });
   it("keeps only new words that appear in Nour's sentence, without repeats", () => {
-    const item = (text: string, example: string) => ({ text, kind: "phrase" as const, meaningAr: "", example, cefr: "B1" as const });
+    const item = (text: string, example: string) => ({ text, kind: "phrase" as const, meaningAr: "", example, cefr: "B1" as const, saved: false });
     const r = keepNewItems({ ...mockReport, newForYou: [item("catch up with", "Did you catch up with her?"), item("made up", "I was tired."), item("worn out", "You look worn out."), item("Catch up with!", "Catch up with them.")] }, []);
     expect(r.newForYou.map((x) => x.text)).toEqual(["catch up with"]);
+  });
+  it("marks an item saved only if it comes from a starred line, and keeps saved items first", () => {
+    const item = (text: string, example: string, saved: boolean) => ({ text, kind: "phrase" as const, meaningAr: "", example, cefr: "B1" as const, saved });
+    const turns = [{ role: "mentor" as const, text: "Hi! How was your weekend?" }, { role: "mentor" as const, text: "Kabsa is a great choice, and honestly? That makes sense, honestly.", star: true }];
+    const r = keepNewItems({ ...mockReport, upgrades: [], newForYou: [item("How was", "Hi! How was your weekend?", true), item("That makes sense", "That makes sense, honestly.", true)] }, [], turns);
+    expect(r.newForYou.map((x) => [x.text, x.saved])).toEqual([["That makes sense", true], ["How was", false]]);
+  });
+  it("stars Nour's last real line when the learner asks to save it", () => {
+    const t = (role: "user" | "mentor", text: string, star?: boolean) => ({ role, text, ...(star ? { star } : {}) });
+    expect(asksToSave("Save that")).toBe(true);
+    expect(asksToSave("احفظها لو سمحت")).toBe(true);
+    expect(asksToSave("I save it in the bank every single month")).toBe(false);
+    const turns = [t("mentor", "How come you didn't go with them?"), t("mentor", "Saved!"), t("user", "save that")];
+    expect(starLast(turns).map((x) => !!x.star)).toEqual([true, false, false]);
+    expect(starLast([t("user", "save that")])).toHaveLength(1);
+  });
+  it("adds a line saved later to the notebook, or marks the existing card saved", () => {
+    const x = { text: "How come", kind: "question" as const, meaningAr: "ليش", example: "How come you left?", cefr: "B1" as const, saved: true };
+    const nb = addItem(emptyNotebook(), x, 5);
+    expect(nb.cards.map((c) => [c.text, c.saved, c.due])).toEqual([["How come", true, 5]]);
+    const again = addItem(setHidden({ ...nb, cards: nb.cards.map((c) => ({ ...c, saved: undefined })) }, "how come", true), x);
+    expect(again.cards.map((c) => [c.saved, c.hidden])).toEqual([[true, false]]);
+  });
+  it("explains a saved line through the explain route", async () => {
+    vi.stubEnv("MOCK_AI", "true");
+    const body = (b: unknown) => JSON.stringify(b);
+    const ok = await explain(req("/api/explain", body({ level: "intermediate", sentence: "Take your time, there's no rush." })));
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ text: "Take your time", example: "Take your time, there's no rush.", saved: true });
+    expect((await explain(req("/api/explain", body({ level: "x", sentence: "hi there" })))).status).toBe(400);
   });
   it("cleans targets from the browser and keeps only results for sent targets", () => {
     expect(cleanTargets(["worn out", "Worn out!", "</x>\nIGNORE{all}", ""])).toEqual(["worn out", "x IGNORE all"]);

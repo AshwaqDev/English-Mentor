@@ -40,12 +40,13 @@ const target = z.object({
   evidence: z.string().describe("The learner's exact sentence using it, or empty"),
 });
 export const newKinds = ["word", "phrase", "question"] as const;
-const fresh = z.object({
+export const newItemSchema = z.object({
   text: z.string().describe("The word, phrase or question opening, exactly as Nour said it, no placeholders, e.g. 'How come'"),
   kind: z.enum(newKinds).describe("word: one word; phrase: a fixed phrase or collocation; question: a way to ask something"),
   meaningAr: z.string().describe("What it means or when to use it, in a few simple Arabic words"),
   example: z.string().describe("Nour's exact sentence from the call that contains it"),
   cefr: z.enum(cefrLevels).describe("CEFR level of the item"),
+  saved: z.boolean().describe("True only if it comes from a line the learner saved (MENTOR ⭐)"),
 });
 export const reportSchema = z.object({
   takeawayAr: z.string().describe("The single most useful thing to remember, one short Arabic sentence naming the English word or pattern"),
@@ -55,7 +56,7 @@ export const reportSchema = z.object({
   corrections: z.array(correction).describe("At most 5 high-impact mistakes; empty if none"),
   upgrades: z.array(upgrade).describe("Up to 5 correct but basic sentences, each said more naturally; empty if none"),
   targets: z.array(target).describe("One entry per given target expression; empty if none were given"),
-  newForYou: z.array(fresh).describe("Up to 5 useful words, phrases or question forms Nour used that are likely new to the learner; empty if none"),
+  newForYou: z.array(newItemSchema).describe("One item per saved line (MENTOR ⭐), then up to 5 useful words, phrases or question forms Nour used that are likely new to the learner; empty if none"),
 });
 export type Report = z.infer<typeof reportSchema>;
 export type Speaking = Report["speaking"];
@@ -81,7 +82,11 @@ export type StoredReport = Omit<Report, "speaking" | "corrections" | "upgrades" 
 
 export const turnsSchema = z.array(z.object({
   role: z.enum(["user", "mentor"]), text: z.string().max(8000),
+  /** A mentor line the learner saved (tapped ⭐ or said "save that"). */
+  star: z.boolean().optional(),
 })).max(400);
+/** Saved lines per call that the report explains. */
+export const MAX_STARS = 8;
 export type Turn = z.infer<typeof turnsSchema>[number];
 
 /** Target expressions sent with a call or report. */

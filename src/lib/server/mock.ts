@@ -22,11 +22,16 @@ export const mockProvider: AiProvider = {
         { said: "The food was very good.", upgraded: "The food was delicious.", expression: "delicious", cefr: "A2", whyAr: "كلمة وحدة أدق من very good للأكل." },
       ],
       newForYou: [
-        { text: "How come", kind: "question" as const, meaningAr: "طريقة ودّية تسأل فيها «ليش؟»", example: "How come you didn't go with them?", cefr: "B1" as const },
-        { text: "catch up with", kind: "phrase" as const, meaningAr: "تلتقي بأحد وتتكلمون عن آخر الأخبار", example: "Did you catch up with your friends this weekend?", cefr: "B1" as const },
+        { text: "How come", kind: "question" as const, meaningAr: "طريقة ودّية تسأل فيها «ليش؟»", example: "How come you didn't go with them?", cefr: "B1" as const, saved: false },
+        { text: "catch up with", kind: "phrase" as const, meaningAr: "تلتقي بأحد وتتكلمون عن آخر الأخبار", example: "Did you catch up with your friends this weekend?", cefr: "B1" as const, saved: false },
       ],
       targets: targets.map((expression, i) => ({ expression, status: i === 0 ? "owned" as const : "not_used" as const, evidence: "" })),
     };
+  },
+  async explain(_level, sentence) {
+    await new Promise((r) => setTimeout(r, 300));
+    const text = sentence.split(/\s+/).slice(0, 3).join(" ").replace(/[.?!,]+$/, "");
+    return { text, kind: "phrase", meaningAr: "تجريبي: معنى العبارة يظهر هنا.", example: sentence, cefr: "B1", saved: true };
   },
   async createPlan() {
     await new Promise((r) => setTimeout(r, 600));

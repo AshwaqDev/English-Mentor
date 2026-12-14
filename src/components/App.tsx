@@ -5,10 +5,11 @@ import { findPractice, lessons, roleplays, type Mode } from "@/content/practice"
 import { ui, type Lang } from "@/content/ui";
 import { useCall, type CallResult } from "@/hooks/useCall";
 import { preloadVoice } from "@/lib/voice";
-import { clearHistory, loadHistory, saveHistory, type Saved } from "@/lib/history";
-import { clearNotebook, dueCards, emptyNotebook, loadNotebook, nextDue, pickTargets, review, saveNotebook, setHidden, syncNotebook, type Card, type Notebook } from "@/lib/notebook";
+import { clearHistory, loadHistory, saveHistory, updateHistory, type Saved } from "@/lib/history";
+import { addItem, clearNotebook, dueCards, emptyNotebook, loadNotebook, nextDue, pickTargets, review, saveNotebook, setHidden, syncNotebook, type Card, type Notebook } from "@/lib/notebook";
 import { mistakesFrom } from "@/lib/mistakes";
-import { reportSchema } from "@/lib/report-schema";
+import { newItemSchema, reportSchema } from "@/lib/report-schema";
+import { expressionKey } from "@/lib/expressions";
 import CallView from "./CallView";
 import ReportView, { Ar } from "./ReportView";
 import Journey, { type Tab } from "./Journey";
@@ -124,6 +125,23 @@ export default function App() {
     // targets comes from the notebook; the plan only needs the list at the moment it is written.
   }, [ready, status.due, planState, history, level, writePlan]);
 
+  // Saves one of Nour's lines from a past report: asks for the part worth learning, then adds it to the report and notebook.
+  const saveLine = async (item: Saved, i: number) => {
+    const res = await fetch("/api/explain", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ level: item.level ?? level, sentence: item.turns[i].text.trim().slice(0, 600) }), signal: AbortSignal.timeout(110_000) });
+    if (!res.ok) return false;
+    const x = newItemSchema.parse(await res.json());
+    // Read the call again: another line may have been saved while this one was waiting.
+    const cur = loadHistory().find((h) => h.id === item.id) ?? item;
+    const updated: Saved = { ...cur,
+      turns: cur.turns.map((t, k) => k === i ? { ...t, star: true } : t),
+      report: { ...cur.report, newForYou: [x, ...(cur.report.newForYou ?? []).filter((n) => expressionKey(n.text) !== expressionKey(x.text))] } };
+    setHistory(updateHistory(updated));
+    setOpen((o) => o?.id === updated.id ? updated : o);
+    changeNb((n) => addItem(n, x));
+    return true;
+  };
+
   const call = useCall((r) => {
     if (!r.turns.some((x) => x.role === "user")) { setNotice(r.lost ? "err_lost" : "noSpeech"); return; }
     void build(r, title);
@@ -159,7 +177,7 @@ export default function App() {
         </main>
       ) : open ? (
         <ReportView saved={open} t={t} lang={lang} lost={lostNote} verdict={verdictFor(history, open)}
-          hidden={hiddenKeys} onHide={(k, v) => changeNb((n) => setHidden(n, k, v))}
+          hidden={hiddenKeys} onHide={(k, v) => changeNb((n) => setHidden(n, k, v))} onSaveLine={(i) => saveLine(open, i)}
           focus={plan?.plan.focus[0]?.titleAr ?? (mistakes.find((m) => !m.improved) ? topics[mistakes.find((m) => !m.improved)!.topic][lang] : undefined)} next={open.id === history[0]?.id ? targets : []} onClose={() => { setOpen(null); setLostNote(false); setPage("home"); }}
           onBack={page === "journey" ? () => setOpen(null) : undefined} />
       ) : page === "review" && reviewing ? (

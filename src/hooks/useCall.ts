@@ -4,7 +4,7 @@ import { pauseMs, type Level } from "@/content/levels";
 import type { Mode } from "@/content/practice";
 import type { Topic } from "@/content/topics";
 import { CALL_SECONDS, START_CUE } from "@/lib/limits";
-import type { Turn } from "@/lib/report-schema";
+import { MAX_STARS, type Turn } from "@/lib/report-schema";
 import { createVoice } from "@/lib/voice";
 import { AudioEngine } from "@/lib/voice/audio";
 import type { SessionGrant, VoiceSession } from "@/lib/voice/types";
@@ -51,9 +51,19 @@ export function useCall(onEnd: (r: CallResult) => void) {
   const addText = useCallback((role: Turn["role"], text: string, whole = false) => {
     const prev = turnsRef.current;
     const last = prev.at(-1);
-    turnsRef.current = !whole && last?.role === role
-      ? [...prev.slice(0, -1), { role, text: last.text + text }]
+    let next = !whole && last?.role === role
+      ? [...prev.slice(0, -1), { ...last, text: last.text + text }]
       : [...prev, { role, text: text.trimStart() }];
+    // "Save that" / «احفظها» stars Nour's last line, as if the learner tapped it.
+    if (role === "user" && asksToSave(next.at(-1)!.text)) next = starLast(next);
+    turnsRef.current = next;
+    setTurns(next);
+  }, []);
+  /** Tapping one of Nour's lines saves it (or un-saves it). */
+  const toggleStar = useCallback((i: number) => {
+    const t = turnsRef.current[i];
+    if (t?.role !== "mentor" || (!t.star && turnsRef.current.filter((x) => x.star).length >= MAX_STARS)) return;
+    turnsRef.current = turnsRef.current.map((x, k) => k === i ? { ...x, star: !x.star } : x);
     setTurns(turnsRef.current);
   }, []);
 
@@ -204,5 +214,18 @@ export function useCall(onEnd: (r: CallResult) => void) {
   }, [finish, setStatus]);
   useEffect(() => () => cancel(), [cancel]);
 
-  return { status, turns, error, mic, muted, level, left, demo, quiet, start, end: finish, cancel, interrupt, toggleMute, send };
+  return { status, turns, error, mic, muted, level, left, demo, quiet, start, end: finish, cancel, interrupt, toggleMute, send, toggleStar };
+}
+
+/** A short request to save, in English or Arabic. Longer sentences ("I save it in the bank every month") are ordinary talk. */
+export const asksToSave = (text: string) =>
+  text.trim().split(/\s+/).length <= 6 && /\bsave (that|it|this)\b|احفظ/i.test(text);
+/**
+ * Stars the mentor line just before the learner's request, if there is room. Nour's short
+ * "Saved!" can arrive before the request's transcript, so lines of three words or fewer are skipped.
+ */
+export function starLast(turns: Turn[]): Turn[] {
+  const i = turns.findLastIndex((t, k) => k < turns.length - 1 && t.role === "mentor" && t.text.trim().split(/\s+/).length > 3);
+  if (i < 0 || turns[i].star || turns.filter((t) => t.star).length >= MAX_STARS) return turns;
+  return turns.map((t, k) => k === i ? { ...t, star: true } : t);
 }

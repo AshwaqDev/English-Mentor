@@ -1,5 +1,5 @@
 import { cleanExpression, expressionKey, MAX_TARGETS } from "@/lib/expressions";
-import type { Report } from "@/lib/report-schema";
+import { MAX_STARS, type Report, type Turn } from "@/lib/report-schema";
 
 /** Target expressions come from the browser, so keep only short, plain phrases. */
 export function cleanTargets(raw: string[] = []): string[] {
@@ -34,13 +34,24 @@ export function keepGivenTargets(report: Report, targets: string[]): Report {
   }) };
 }
 
-/** Keeps "new for you" items that really appear in their example, without repeats of upgrades or targets. */
-export function keepNewItems(report: Report, targets: string[]): Report {
-  const seen = new Set([...targets, ...report.upgrades.map((u) => u.expression)].map(expressionKey));
-  return { ...report, newForYou: report.newForYou.flatMap((x) => {
-    const text = cleanExpression(x.text), k = expressionKey(text);
-    if (!k || seen.has(k) || !usesExpression(x.example, text)) return [];
+/** Lower-case words only, full length, for comparing sentences. */
+const words = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}']+/gu, " ").trim();
+
+/**
+ * Keeps "new for you" items that really appear in their example, without repeats of upgrades or targets.
+ * An item counts as saved only if its example is one of the lines the learner starred.
+ */
+export function keepNewItems(report: Report, targets: string[], turns: Turn[] = []): Report {
+  const stars = turns.filter((t) => t.role === "mentor" && t.star).slice(0, MAX_STARS).map((t) => words(t.text));
+  // Something the learner saved stays even if it is also an upgrade or a target.
+  const elsewhere = new Set([...targets, ...report.upgrades.map((u) => u.expression)].map(expressionKey));
+  const seen = new Set<string>();
+  const items = report.newForYou.flatMap((x) => {
+    const text = cleanExpression(x.text), k = expressionKey(text), ex = words(x.example);
+    const saved = !!ex && stars.some((s) => s.includes(ex) || ex.includes(s));
+    if (!k || seen.has(k) || (!saved && elsewhere.has(k)) || !usesExpression(x.example, text)) return [];
     seen.add(k);
-    return [{ ...x, text }];
-  }).slice(0, 5) };
+    return [{ ...x, text, saved }];
+  });
+  return { ...report, newForYou: [...items.filter((x) => x.saved).slice(0, MAX_STARS), ...items.filter((x) => !x.saved).slice(0, 5)] };
 }

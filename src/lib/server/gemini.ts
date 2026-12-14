@@ -1,9 +1,9 @@
 import { ApiError, EndSensitivity, GoogleGenAI, Modality, ThinkingLevel } from "@google/genai";
 import { z } from "zod";
 import { CALL_SECONDS } from "../limits";
-import { reportSchema } from "../report-schema";
+import { newItemSchema, reportSchema } from "../report-schema";
 import { planSchema } from "../plan";
-import { planPrompt, reportPrompt } from "./prompts";
+import { explainPrompt, planPrompt, reportPrompt } from "./prompts";
 import { ProviderBusyError } from "./errors";
 import type { AiProvider } from "./provider";
 
@@ -56,9 +56,13 @@ export const geminiProvider: AiProvider = {
   },
 
   async createReport(level, turns, targets) {
-    const transcript = turns.map((t) => `${t.role === "user" ? "LEARNER" : "MENTOR"}: ${t.text}`).join("\n");
+    const transcript = turns.map((t) => `${t.role === "user" ? "LEARNER" : t.star ? "MENTOR ⭐" : "MENTOR"}: ${t.text}`).join("\n");
     const text = `<target_expressions>\n${targets.map((x) => `- ${x}`).join("\n") || "(none)"}\n</target_expressions>\n<transcript>\n${transcript}\n</transcript>`;
     return generate("report", reportSchema, reportPrompt(level), text);
+  },
+
+  async explain(level, sentence) {
+    return generate("explain", newItemSchema, explainPrompt(level), `<sentence>\n${sentence}\n</sentence>`);
   },
 
   async createPlan(input) {

@@ -33,12 +33,20 @@ export default function CallView({ call, t, title }: { call: ReturnType<typeof u
       </div>
 
       <div ref={box} role="log" aria-label={t.transcript} tabIndex={0} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-1">
-        {call.turns.map((x, i) => (
+        {call.turns.map((x, i) => x.role === "user" ? (
           <div key={i}>
-            <div className="text-xs text-soft">{x.role === "user" ? t.you : t.mentor}</div>
-            <p dir="auto" className={x.role === "user" ? "text-soft" : ""}>{x.text}</p>
+            <div className="text-xs text-soft">{t.you}</div>
+            <p dir="auto" className="text-soft">{x.text}</p>
           </div>
+        ) : (
+          // Tapping Nour's line saves it to the notebook; the report explains it.
+          <button key={i} onClick={() => call.toggleStar(i)} aria-pressed={!!x.star} aria-label={`${x.star ? t.savedLine : t.saveLine}: ${x.text}`}
+            className={`block w-full rounded-xl px-2 py-1 text-start ${x.star ? "bg-sun/25" : "active:bg-line/60"}`}>
+            <span className="flex items-center justify-between text-xs text-soft">{t.mentor}<span aria-hidden className={x.star ? "" : "opacity-40"}>{x.star ? "⭐" : "☆"}</span></span>
+            <span dir="auto" className="block">{x.text}</span>
+          </button>
         ))}
+        {call.turns.some((x) => x.role === "mentor") && !call.turns.some((x) => x.star) && <p className="text-center text-xs text-soft">{t.saveHint}</p>}
       </div>
 
       <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { call.send(text); setText(""); } }}>
