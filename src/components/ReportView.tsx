@@ -47,13 +47,8 @@ export default function ReportView({ saved, t, lang, lost, next, verdict, focus,
         {r.strengthsAr[0] && <p className="mt-2 flex gap-1.5 text-sm"><span aria-hidden className="text-sea">✓</span><Ar as="span" text={r.strengthsAr[0]} /></p>}
       </section>
 
-      {!!r.targets?.length && <section>
-        <h2 className="text-lg font-bold">🎯 {t.targets}</h2>
-        <ul className="mt-3 space-y-2">{r.targets.map((x, i) => <Target key={i} x={x} t={t} />)}</ul>
-      </section>}
-
       <section>
-        <Heading icon="✏️" title={t.corrections} n={r.corrections.length} />
+        <Heading icon="✏️" title={t.corrections} n={r.corrections.length} note={r.corrections.length ? t.correctionsNote : undefined} />
         {!r.corrections.length && <p className="mt-2 rounded-2xl bg-sea/10 px-4 py-3">{t.noMistakes}</p>}
         <div className="mt-3 space-y-4">
           {fixes.map((c, i) => <Correction key={i} c={c} t={t} />)}
@@ -62,21 +57,27 @@ export default function ReportView({ saved, t, lang, lost, next, verdict, focus,
       </section>
 
       {ups.length > 0 && <section>
-        <Heading icon="✨" title={t.upgrades} n={r.upgrades!.length} />
+        <Heading icon="✨" title={t.upgrades} n={r.upgrades!.length} note={t.upgradesNote} />
         <div className="mt-3 space-y-3">{ups.map((u, i) => <UpgradeCard key={i} u={u} t={t} />)}</div>
         {r.upgrades!.length > SHOW_UPGRADES && <ShowAll open={allUps} n={r.upgrades!.length} t={t} onClick={() => setAllUps(!allUps)} />}
       </section>}
 
       {!!r.newForYou?.length && <section>
-        <Heading icon="🆕" title={t.newForYou} n={r.newForYou.length} />
-        <p className="mt-1 text-sm text-soft">{t.newNote}</p>
+        <Heading icon="🆕" title={t.newForYou} n={r.newForYou.length} note={t.newNote} />
         <div className="mt-3 space-y-3">
           {r.newForYou.map((x) => { const k = expressionKey(x.text); return <NewCard key={k} x={x} t={t} known={hidden.has(k)} onKnown={saved.demo ? undefined : (v) => onHide(k, v)} />; })}
         </div>
       </section>}
 
+      {/* Phrase practice across calls: how this call went, then what comes next. */}
+      {!!r.targets?.length && <section>
+        <Heading icon="🎯" title={t.targets} n={0} note={t.targetsNote} />
+        <ul className="mt-3 divide-y divide-line rounded-2xl bg-card px-4">{r.targets.map((x, i) => <Target key={i} x={x} t={t} />)}</ul>
+      </section>}
+
       {next.length > 0 && !saved.demo && <section className="rounded-2xl border-2 border-dashed border-sea/40 p-4">
         <h2 className="font-bold">📅 {t.nextTitle}</h2>
+        <p className="mt-1 text-sm text-soft">{t.exprNote}</p>
         <ul dir="ltr" className="mt-2 flex flex-wrap gap-2">
           {next.map((x) => <li key={x} lang="en" className="rounded-xl bg-sea/10 px-3 py-1 font-medium text-sea">{x}</li>)}
         </ul>
@@ -129,9 +130,13 @@ export function Ar({ text, className, as: Tag = "p" }: { text: string; className
   return <Tag dir="rtl" className={className}>{text.split(LATIN).map((x, i) => i % 2 ? <bdi key={i} dir="ltr" lang="en">{x}</bdi> : x)}</Tag>;
 }
 
-function Heading({ icon, title, n }: { icon: string; title: string; n: number }) {
-  return <h2 className="flex items-center gap-2 text-lg font-bold"><span aria-hidden>{icon}</span>{title}
-    {n > 0 && <span className="rounded-full bg-ink px-2 text-sm text-white tabular-nums">{n}</span>}</h2>;
+/** Section title with a count, and one line saying what the section is for. */
+function Heading({ icon, title, n, note }: { icon: string; title: string; n: number; note?: string }) {
+  return <div>
+    <h2 className="flex items-center gap-2 text-lg font-bold"><span aria-hidden>{icon}</span>{title}
+      {n > 0 && <span className="rounded-full bg-ink px-2 text-sm text-white tabular-nums">{n}</span>}</h2>
+    {note && <p className="mt-0.5 text-sm text-soft">{note}</p>}
+  </div>;
 }
 
 export const NUM = ["①", "②", "③", "④", "⑤"];
@@ -149,7 +154,6 @@ function Correction({ c, t }: { c: StoredReport["corrections"][number]; t: Ui })
   if (!shown) return (
     <article className="rounded-2xl bg-card p-4">
       <p dir="ltr" lang="en" className="flex gap-2 text-lg"><span aria-label={t.said} className="text-rose">✗</span><span>{c.said}</span></p>
-      <p className="mt-2 text-sm text-soft">{t.canYouFix}</p>
       <button onClick={() => setShown(true)} className="mt-3 min-h-12 w-full rounded-xl bg-ink font-medium text-white">{t.showFix}</button>
     </article>
   );
@@ -241,8 +245,7 @@ function NewCard({ x, t, known, onKnown }: { x: NewItem; t: Ui; known: boolean; 
       </div>
       <Ar text={x.meaningAr} className="mt-1" />
       <p dir="ltr" lang="en" className="mt-2 border-s-2 border-line ps-3 text-soft">{x.example}</p>
-      {onKnown && <div className="mt-2 flex items-center justify-between gap-2 text-sm">
-        <span className="text-soft">{known ? "" : `📒 ${t.inNotebook}`}</span>
+      {onKnown && <div className="mt-1 flex justify-end text-sm">
         <button onClick={() => onKnown(!known)} className="min-h-11 px-1 text-soft underline">{known ? t.undo : `✕ ${t.iKnow}`}</button>
       </div>}
     </article>
@@ -268,7 +271,7 @@ function MentorLine({ text, star, t, onSave }: { text: string; star: boolean; t:
 function Target({ x, t }: { x: TargetResult; t: Ui }) {
   const [icon, tone] = x.status === "owned" ? ["🏆", "bg-sea/15 text-sea"] : x.status === "prompted" ? ["👍", "bg-sun/30"] : ["⏳", "bg-paper text-soft"];
   return (
-    <li className="rounded-2xl bg-card p-4">
+    <li className="py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <bdi dir="ltr" lang="en" className="font-bold">{x.expression}</bdi>
         <span className={`rounded-full px-3 py-0.5 text-sm font-medium ${tone}`}>{icon} {t[`t_${x.status}`]}</span>
