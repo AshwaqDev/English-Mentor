@@ -12,10 +12,12 @@ export const mockProvider: AiProvider = {
       corrections: [
         { said: "Yesterday I go to the market with my brother.", natural: "Yesterday I went to the market with my brother.", kind: "grammar", rule: "Past simple", topic: "past_simple", pattern: "subject + past verb + finished time",
           mistakeAr: "استخدمت go وهو فعل مضارع، لكن الحدث صار أمس.", causeAr: "في العربية الكلمة «أمس» تكفي لتوضيح الزمن، لكن في الإنجليزية لازم الفعل نفسه يتغير.",
-          tipAr: "مع yesterday نستخدم الماضي البسيط: go تصير went.", examples: ["I visited my aunt last week.", "We ate at home yesterday."], quiz: { question: "Last night she ___ (watch) a movie.", answer: "watched" } },
+          tipAr: "مع yesterday نستخدم الماضي البسيط: go تصير went.", examples: ["I visited my aunt last week.", "We ate at home yesterday."], quiz: { question: "Last night she ___ (watch) a movie.", answer: "watched" },
+          fixes: [{ from: "go", to: "went", whyAr: "مع yesterday الفعل يكون ماضي." }], practice: { wrong: "Last week we visit our grandmother.", right: "Last week we visited our grandmother." } },
         { said: "I am agree with you.", natural: "I agree with you.", kind: "grammar", rule: "Verb vs. adjective", topic: "verb_be", pattern: "subject + agree + with ...",
           mistakeAr: "أضفت am قبل agree، لكن agree فعل وليس صفة.", causeAr: "نقول بالعربي «أنا موافق» فنترجم «موافق» كصفة ونضع am قبلها.",
-          tipAr: "الفعل agree لا يحتاج am قبله.", examples: ["She agrees with the plan.", "Do you agree with me?"], quiz: { question: "We ___ with your idea.", answer: "agree" } },
+          tipAr: "الفعل agree لا يحتاج am قبله.", examples: ["She agrees with the plan.", "Do you agree with me?"], quiz: { question: "We ___ with your idea.", answer: "agree" },
+          fixes: [{ from: "am agree", to: "agree", whyAr: "agree فعل، فما يحتاج am قبله." }], practice: { wrong: "They are agree with the decision.", right: "They agree with the decision." } },
       ],
       upgrades: [
         { said: "I was very tired after work.", upgraded: "I was totally worn out after work.", expression: "worn out", cefr: "B1", whyAr: "أقوى وأكثر طبيعية من very tired." },

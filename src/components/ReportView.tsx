@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { Lang, Ui } from "@/content/ui";
-import { diffWords, type Piece } from "@/lib/diff";
+import { diffWords, numberPieces, type NumberedPiece, type Piece } from "@/lib/diff";
 import type { Saved } from "@/lib/history";
 import type { NewItem, StoredReport, TargetResult, Upgrade } from "@/lib/report-schema";
 import { expressionKey } from "@/lib/expressions";
@@ -134,30 +134,72 @@ function Heading({ icon, title, n }: { icon: string; title: string; n: number })
     {n > 0 && <span className="rounded-full bg-ink px-2 text-sm text-white tabular-nums">{n}</span>}</h2>;
 }
 
+export const NUM = ["①", "②", "③", "④", "⑤"];
+
+/**
+ * One mistake. The learner first tries to fix their own sentence (noticing it yourself sticks better),
+ * then sees the correction with every change numbered and explained.
+ */
 function Correction({ c, t }: { c: StoredReport["corrections"][number]; t: Ui }) {
+  const [shown, setShown] = useState(false);
   const d = diffWords(c.said, c.natural);
-  const more = c.mistakeAr || c.causeAr || c.pattern || c.examples?.length;
+  const fixes = c.fixes?.filter((f) => f.whyAr) ?? [];
+  const more = c.mistakeAr || c.causeAr || c.pattern || c.examples?.length || (fixes.length > 0 && c.tipAr);
+  const said = numberPieces(d.said, fixes.map((f) => f.from)), natural = numberPieces(d.natural, fixes.map((f) => f.to));
+  if (!shown) return (
+    <article className="rounded-2xl bg-card p-4">
+      <p dir="ltr" lang="en" className="flex gap-2 text-lg"><span aria-label={t.said} className="text-rose">✗</span><span>{c.said}</span></p>
+      <p className="mt-2 text-sm text-soft">{t.canYouFix}</p>
+      <button onClick={() => setShown(true)} className="mt-3 min-h-12 w-full rounded-xl bg-ink font-medium text-white">{t.showFix}</button>
+    </article>
+  );
   return (
     <article className="overflow-hidden rounded-2xl bg-card">
       <div className="p-4">
-        <p dir="ltr" lang="en" className="flex gap-2 text-soft"><span aria-label={t.said} className="text-rose">✗</span><span><Marked pieces={d.said} cls="text-rose line-through decoration-2" /></span></p>
+        <p dir="ltr" lang="en" className="flex gap-2 text-soft"><span aria-label={t.said} className="text-rose">✗</span><span><Numbered pieces={said} cls="text-rose line-through decoration-2" /></span></p>
         <div className="mt-2 flex items-center justify-between gap-3">
-          <p dir="ltr" lang="en" className="flex gap-2 text-lg font-medium"><span aria-label={t.natural} className="text-sea">✓</span><span><Marked pieces={d.natural} cls="rounded bg-sea/15 px-0.5 text-sea" /></span></p>
+          <p dir="ltr" lang="en" className="flex gap-2 text-lg font-medium"><span aria-label={t.natural} className="text-sea">✓</span><span><Numbered pieces={natural} cls="rounded bg-sea/15 px-0.5 text-sea" /></span></p>
           <Play text={c.natural} label={t.play} />
         </div>
-        <div className="mt-3 rounded-xl bg-paper px-3 py-2">
-          {c.rule && <p dir="ltr" lang="en" className="text-start font-bold">{c.rule}</p>}
-          <Ar text={c.tipAr} />
-        </div>
+        {fixes.length > 0 ? (
+          <ol className="mt-3 space-y-2">
+            {fixes.map((f, i) => (
+              <li key={i} className="rounded-xl bg-paper px-3 py-2">
+                <p className="flex items-start gap-2">
+                  <span aria-hidden className="text-lg font-bold leading-6 text-sea">{NUM[i]}</span>
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span dir="ltr" lang="en">
+                    {f.from && <span className="text-rose line-through decoration-2">{f.from}</span>}
+                    {f.from && f.to && <span aria-hidden className="text-soft"> → </span>}
+                    {f.to && <b className="text-sea">{f.to}</b>}
+                  </span>
+                  {i === 0 && fixes.length > 1 && <span className="rounded-full bg-sun/40 px-2 text-xs font-medium">{t.keyRule}</span>}
+                  {i === 0 && c.rule && <span dir="ltr" lang="en" className="text-xs text-soft">{c.rule}</span>}
+                  </span>
+                </p>
+                <Ar text={f.whyAr} className="mt-1" />
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <div className="mt-3 rounded-xl bg-paper px-3 py-2">
+            {c.rule && <p dir="ltr" lang="en" className="text-start font-bold">{c.rule}</p>}
+            <Ar text={c.tipAr} />
+          </div>
+        )}
       </div>
       {(more || c.quiz?.question) && <details className="group border-t border-line">
         <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-4 text-sm font-medium text-sea">
           {t.learnMore}<span aria-hidden className="transition group-open:rotate-180">▾</span>
         </summary>
         <div className="space-y-3 px-4 pb-4">
+          {fixes.length > 0 && c.tipAr && <Block title={t.theRule}>
+            {c.pattern && <p dir="ltr" lang="en" className="mb-1 rounded-lg bg-paper px-3 py-2 text-sm">{c.pattern}</p>}
+            <Ar text={c.tipAr} />
+          </Block>}
           {c.mistakeAr && <Block title={t.whatWrong}><Ar text={c.mistakeAr} /></Block>}
           {c.causeAr && <Block title={t.whyArabic}><Ar text={c.causeAr} /></Block>}
-          {c.pattern && <Block title={c.kind === "phrasing" ? t.kind_phrasing : t.theRule}><p dir="ltr" lang="en" className="rounded-lg bg-paper px-3 py-2 text-sm">{c.pattern}</p></Block>}
+          {c.pattern && !fixes.length && <Block title={c.kind === "phrasing" ? t.kind_phrasing : t.theRule}><p dir="ltr" lang="en" className="rounded-lg bg-paper px-3 py-2 text-sm">{c.pattern}</p></Block>}
           {!!c.examples?.length && <Block title={t.examples}>
             {c.examples.map((x, k) => <p key={k} dir="ltr" lang="en">{x}</p>)}
           </Block>}
@@ -251,6 +293,13 @@ export function Quiz({ q, t }: { q: { question: string; answer: string }; t: Ui 
         : <button onClick={() => setOpen(true)} className="mt-2 min-h-11 rounded-lg bg-card px-4 text-sm font-medium">{t.showAnswer}</button>}
     </div>
   );
+}
+
+/** Marked words with the number of the fix they belong to. */
+function Numbered({ pieces, cls }: { pieces: NumberedPiece[]; cls: string }) {
+  return <>{pieces.map((p, i) => <span key={i}>{i > 0 && " "}{p.changed
+    ? <><mark className={`bg-transparent ${cls}`}>{p.text}</mark>{p.n && <sup aria-hidden className="ms-0.5 font-bold text-sea no-underline">{NUM[p.n - 1]}</sup>}</>
+    : p.text}</span>)}</>;
 }
 
 export function Marked({ pieces, cls }: { pieces: Piece[]; cls: string }) {

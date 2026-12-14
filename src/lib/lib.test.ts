@@ -4,7 +4,7 @@ import { lessons, roleplays } from "@/content/practice";
 import { POST as report } from "@/app/api/report/route";
 import { POST as session } from "@/app/api/session/route";
 import { resetUsageForTests } from "./server/usage";
-import { diffWords } from "./diff";
+import { diffWords, numberPieces } from "./diff";
 import { addItem, countStages, dueCards, emptyNotebook, pickTargets, review, setHidden, syncNotebook } from "./notebook";
 import { mistakesFrom } from "./mistakes";
 import type { Saved } from "./history";
@@ -74,7 +74,7 @@ describe("report helpers", () => {
 describe("expressions", () => {
   const call = (at: number, upgrades: string[], targets: [string, "owned" | "prompted" | "not_used"][] = []): Saved => ({
     id: String(at), at, title: { ar: "", en: "" }, turns: [], demo: false,
-    report: { ...mockReport, newForYou: [], upgrades: upgrades.map((expression) => ({ ...mockReport.upgrades[0], expression })), targets: targets.map(([expression, status]) => ({ expression, status, evidence: "" })) },
+    report: { ...mockReport, corrections: [], newForYou: [], upgrades: upgrades.map((expression) => ({ ...mockReport.upgrades[0], expression })), targets: targets.map(([expression, status]) => ({ expression, status, evidence: "" })) },
   });
   const sync = (h: Saved[]) => syncNotebook(emptyNotebook(), h);
   it("adds upgrades as targets and retires them after two owned calls", () => {
@@ -112,6 +112,30 @@ describe("expressions", () => {
     nb = setHidden(nb, "delicious", true);
     expect(dueCards(nb, now + 9 * day).map((c) => c.text)).toEqual(["worn out"]);
     expect(pickTargets(nb)).toEqual(["worn out"]);
+  });
+  it("adds the top mistakes as cards, retires them after 3 clean calls, and adds them to old notebooks once", () => {
+    const withFixes = (at: number, n: number): Saved => ({ ...call(at, []), report: { ...call(at, []).report, corrections: Array.from({ length: n }, (_, i) => ({ ...mockReport.corrections[0], said: `I go ${i}`, natural: `I went ${i}` })) } });
+    const nb = sync([withFixes(1, 4)]);
+    expect(nb.cards.map((c) => [c.kind, c.text, c.practice?.wrong])).toEqual([0, 1, 2].map(() => ["fix", "go → went", "Last week we visit our grandmother."]));
+    expect(pickTargets(nb)).toEqual([]);
+    const again = syncNotebook(nb, [withFixes(2, 1), withFixes(1, 4)]);
+    expect(again.cards.filter((c) => c.at === 1).map((c) => c.owned)).toEqual([0, 0, 0]);
+    const clean = syncNotebook(again, [3, 4, 5].map((at) => call(at, [])));
+    expect(countStages(clean)).toEqual({ new: 0, reviewing: 0, owned: 3 });
+    const old = syncNotebook({ cards: [], calls: ["1"] }, [withFixes(1, 1)]);
+    expect([old.v, old.cards.length]).toEqual([2, 1]);
+    expect(syncNotebook(old, [withFixes(1, 1)])).toBe(old);
+  });
+  it("numbers each changed word by the fix it belongs to", () => {
+    const d = diffWords("Maybe after 2 hours I will going out", "Maybe in two hours I will go out");
+    expect(numberPieces(d.natural, ["in two hours", "will go"]).filter((p) => p.changed).map((p) => [p.text, p.n])).toEqual([["in two hours", 1], ["will go", 2]]);
+    const e = diffWords("I will going out walking through walking at a park.", "I will go out for a walk in a park.");
+    expect(numberPieces(e.natural, ["will go", "for a walk in"]).filter((p) => p.changed).map((p) => [p.text, p.n])).toEqual([["will go", 1], ["for a walk in", 2]]);
+  });
+  it("adds rules to practise to the mentor prompt, but not in a focus call", () => {
+    const rules = [{ topic: "past_simple" as const, example: "Yesterday I went to the market." }];
+    expect(mentorPrompt("free", "intermediate", undefined, [], undefined, rules)).toContain('RULES TO PRACTISE\nIn earlier calls the learner kept making these mistakes (each with one of their sentences, corrected):\n- Past simple: "Yesterday I went to the market."');
+    expect(mentorPrompt("free", "intermediate", undefined, [], { topic: "past_simple", task: "x" }, rules)).not.toContain("RULES TO PRACTISE");
   });
   it("keeps only new words that appear in Nour's sentence, without repeats", () => {
     const item = (text: string, example: string) => ({ text, kind: "phrase" as const, meaningAr: "", example, cefr: "B1" as const, saved: false });

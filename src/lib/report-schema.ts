@@ -16,6 +16,15 @@ const correction = z.object({
     question: z.string().describe("A new English sentence with ___ where the learner must apply the rule"),
     answer: z.string().describe("The word or words for the blank"),
   }),
+  fixes: z.array(z.object({
+    from: z.string().describe("The wrong words, exactly as in said; empty if words were only added"),
+    to: z.string().describe("The right words, exactly as in natural; empty if words were only removed"),
+    whyAr: z.string().describe("Why, in one short simple Arabic sentence"),
+  })).describe("Every separate change from said to natural, most important first, at most 3"),
+  practice: z.object({
+    wrong: z.string().describe("A new short sentence with the same main mistake, on a different topic"),
+    right: z.string().describe("That sentence corrected"),
+  }),
 });
 const score = (what: string) => z.number().int().min(0).max(10).describe(`${what}, 1-10; 0 if there was too little evidence`);
 export const cefrLevels = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;

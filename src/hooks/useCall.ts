@@ -79,7 +79,7 @@ export function useCall(onEnd: (r: CallResult) => void) {
     onEndRef.current({ level: l.level, targets: l.targets, turns: clean, lost, demo: l.demo });
   }, [setStatus]);
 
-  const start = useCallback(async (mode: Mode, level: Level, practiceId?: string, targets: string[] = [], focus?: { topic: Topic; task: string }) => {
+  const start = useCallback(async (mode: Mode, level: Level, practiceId?: string, targets: string[] = [], focus?: { topic: Topic; task: string }, rules: { topic: Topic; example: string }[] = []) => {
     if (live.current) return;
     setError(null); setMuted(false); mutedRef.current = false; setQuiet(false); setDemo(false);
     turnsRef.current = []; setTurns([]); setLeft(CALL_SECONDS); deadline.current = 0;
@@ -95,7 +95,7 @@ export function useCall(onEnd: (r: CallResult) => void) {
     // Ask for the token while the microphone prompt is still on screen.
     const grant = fetch("/api/session", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode, level, practiceId, targets, focus }), signal: AbortSignal.timeout(20_000),
+      body: JSON.stringify({ mode, level, practiceId, targets, focus, rules }), signal: AbortSignal.timeout(20_000),
     }).then(async (res) => {
       const data = await res.json().catch(() => ({ error: "provider" }));
       if (!res.ok) throw new Error(data.error ?? "provider");

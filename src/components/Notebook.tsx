@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import type { Lang, Ui } from "@/content/ui";
 import { countStages, nextDue, stageOf, type Card, type Notebook, type Stage } from "@/lib/notebook";
-import { Ar, Play, ShowAll } from "./ReportView";
+import { Ar, Marked, NUM, Play, ShowAll } from "./ReportView";
+import { diffWords } from "@/lib/diff";
 
 const SHOW_CARDS = 12;
 const stageTone: Record<Stage, string> = { new: "bg-paper text-soft", reviewing: "bg-sun/30", owned: "bg-sea/15 text-sea" };
@@ -85,7 +86,7 @@ function CardRow({ c, t, onHide }: { c: Card; t: Ui; onHide: () => void }) {
         </span>
       </summary>
       <div className="space-y-2 px-4 pb-4">
-        {c.meaningAr && <Ar text={c.meaningAr} />}
+        {c.fixes?.length ? <FixList c={c} /> : c.meaningAr && <Ar text={c.meaningAr} />}
         {c.said && <p dir="ltr" lang="en" className="text-soft line-through decoration-1">{c.said}</p>}
         <div className="flex items-center justify-between gap-3">
           <p dir="ltr" lang="en" className="font-medium">{c.example}</p>
@@ -94,6 +95,23 @@ function CardRow({ c, t, onHide }: { c: Card; t: Ui; onHide: () => void }) {
         {s !== "owned" && <button onClick={onHide} className="min-h-11 text-sm text-soft underline">✕ {t.iKnow}</button>}
       </div>
     </details>
+  );
+}
+
+/** Each change in a corrected sentence, numbered, with why. */
+function FixList({ c }: { c: Card }) {
+  return (
+    <ol className="space-y-1 text-start">
+      {c.fixes!.map((f, i) => (
+        <li key={i} className="flex gap-2">
+          <span aria-hidden className="font-bold text-sea">{NUM[i]}</span>
+          <span className="min-w-0 flex-1">
+            <span dir="ltr" lang="en" className="block">{f.from && <span className="text-rose line-through">{f.from}</span>}{f.from && f.to && " → "}{f.to && <b className="text-sea">{f.to}</b>}</span>
+            <Ar text={f.whyAr} className="text-sm" />
+          </span>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -136,7 +154,12 @@ export function ReviewView({ cards, nextAt, t, lang, onAnswer, onClose }: {
     </main>
   );
 
-  const cue = c.kind === "upgrade" ? "" : blank(c.example, c.text);
+  const cue = c.kind === "upgrade" || c.kind === "fix" ? "" : blank(c.example, c.text);
+  // Mistakes alternate between the learner's own sentence and a new one with the same mistake,
+  // so they learn the rule rather than one sentence.
+  const fix = c.kind === "fix" ? (c.practice && c.reviews % 2 === 1
+    ? { own: false, wrong: c.practice.wrong, right: c.practice.right }
+    : { own: true, wrong: c.said ?? "", right: c.example }) : null;
   return (
     <main className="flex flex-1 flex-col gap-5 pb-6">
       <div>
@@ -152,7 +175,11 @@ export function ReviewView({ cards, nextAt, t, lang, onAnswer, onClose }: {
 
       <section className="flex min-h-72 flex-col justify-center rounded-3xl bg-card p-6 text-center" aria-live="polite">
         <span className="mx-auto rounded-full bg-paper px-3 py-0.5 text-xs font-medium text-soft">{c.saved && "⭐ "}{t[`k_${c.kind}`]}</span>
-        {c.kind === "upgrade" ? (<>
+        {fix ? (<>
+          <p className="mt-4 text-sm text-soft">{fix.own ? t.fixYours : t.fixNew}</p>
+          <p dir="ltr" lang="en" className="mt-2 text-xl">“{fix.wrong}”</p>
+          <p className="mt-3 text-sm text-soft">{t.canYouFix}</p>
+        </>) : c.kind === "upgrade" ? (<>
           <p className="mt-4 text-sm text-soft">{t.sayBetter}</p>
           <p dir="ltr" lang="en" className="mt-2 text-xl">“{c.said}”</p>
           {c.meaningAr && <Ar text={c.meaningAr} className="mt-2 text-sm text-soft" />}
@@ -162,7 +189,14 @@ export function ReviewView({ cards, nextAt, t, lang, onAnswer, onClose }: {
           <p className="mt-3 text-sm text-soft">{t.sayIt}</p>
         </>)}
 
-        {open && <div className="mt-6 space-y-3 border-t border-line pt-5">
+        {open && fix && <div className="mt-6 space-y-3 border-t border-line pt-5 text-start">
+          <div className="flex items-center justify-between gap-3">
+            <p dir="ltr" lang="en" className="text-xl font-medium"><span aria-hidden className="me-1 text-sea">✓</span><Marked pieces={diffWords(fix.wrong, fix.right).natural} cls="rounded bg-sea/15 px-0.5 text-sea" /></p>
+            <Play text={fix.right} label={t.play} />
+          </div>
+          {fix.own && c.fixes?.length ? <FixList c={c} /> : <Ar text={c.meaningAr} className="rounded-xl bg-paper px-3 py-2" />}
+        </div>}
+        {open && !fix && <div className="mt-6 space-y-3 border-t border-line pt-5">
           <div className="flex items-center justify-center gap-3">
             <bdi dir="ltr" lang="en" className="text-2xl font-bold text-sea">{c.text}</bdi>
             <Play text={c.text} label={t.play} />

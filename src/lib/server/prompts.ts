@@ -4,6 +4,8 @@ import { topics, type Topic } from "@/content/topics";
 
 /** A practice call on one point from the learner's study plan. */
 export interface Focus { topic: Topic; task: string }
+/** A mistake the learner keeps making, with one of their corrected sentences. */
+export interface Rule { topic: Topic; example: string }
 
 const BASE = `You are Nour, a warm, patient, human English coach for Arabic speakers. This is a live voice call.
 
@@ -65,7 +67,7 @@ const LEVELS: Record<Level, string> = {
   native: `NATIVE-LIKE. Talk as you would to an educated native speaker: full speed, idioms, phrasal verbs, humour. English only unless they ask for Arabic. Hold them to a native standard: idiomatic phrasing, tone, register, rhythm. When a sentence is correct but would sound foreign, give the version a native speaker would say and explain the difference in usage or grammar. Upgrades aim at idiom, tone and precision rather than a higher level.`,
 };
 
-export function mentorPrompt(mode: Mode, level: Level, practiceId?: string, targets: string[] = [], focus?: Focus): string {
+export function mentorPrompt(mode: Mode, level: Level, practiceId?: string, targets: string[] = [], focus?: Focus, rules: Rule[] = []): string {
   const base = `${BASE}\n\nLEVEL (chosen by the learner; stay at it and never ask): ${LEVELS[level]}${targets.length ? `\n\nTARGET EXPRESSIONS
 These are expressions the learner practised in earlier calls:
 ${targets.map((x) => `- ${x}`).join("\n")}
@@ -78,7 +80,13 @@ TODAY'S FOCUS: ${focus.topic === "other" ? "speaking skill" : topics[focus.topic
 The learner chose this practice call from their study plan. The plan's task: ${focus.task}
 - Open by saying in one short sentence that today you'll practise this together, then start the conversation the task describes. Ask open questions that make them use this point again and again. Do not lecture or quiz.
 - Listen closely for mistakes on this point and fix each one with the full routine above. Let small unrelated mistakes go; the report will cover them.
-- When they get it right, praise it briefly and specifically.` : ""}`;
+- When they get it right, praise it briefly and specifically.` : ""}${!focus && rules.length ? `
+
+RULES TO PRACTISE
+In earlier calls the learner kept making these mistakes (each with one of their sentences, corrected):
+${rules.map((r) => `- ${topics[r.topic].en}: "${r.example}"`).join("\n")}
+- A few times during the call, ask a question whose natural answer needs one of these rules (for "in + time": "What will you do in two hours?"). Spread them out and keep the conversation natural, never a quiz or a list.
+- When they get it right, praise it briefly and specifically ("Nice, 'in two hours', exactly right!"). When they get it wrong, fix it with the full routine above.` : ""}`;
   const p = findPractice(mode, practiceId);
   if (mode === "roleplay" && p) return `${base}
 
@@ -109,7 +117,9 @@ You get the transcript of the call only; there is no audio.
 - quiz is one new fill-in-the-blank sentence testing the same rule, with a different subject and topic from the learner's sentence. Mark the blank with ___. Give a hint in brackets when needed, like "(go)". The answer must be unambiguous.
 - Arabic grammar terms: a/an = أداة النكرة, the = أداة التعريف, verb = فعل, preposition = حرف جر, tense = زمن, subject = فاعل.
 - examples are two new English sentences using the same rule, not copies of the learner's sentence.
-- If one sentence has several mistakes, fix them all in natural, and teach the most important rule.
+- If one sentence has several mistakes, fix them all in natural. rule, pattern, tipAr, causeAr, quiz and examples teach the most important one.
+- fixes lists every separate change between said and natural, at most 3 (merge small ones). The first fix is always the change that rule, tipAr, quiz and practice teach; the others follow. from and to are the exact words from said and natural, short (only the words that changed plus one word of context if needed): "after 2 hours" → "in two hours", "will going" → "will go". whyAr is one short, simple Arabic sentence that explains that change, so nothing in natural is changed without a reason. Leave from or to empty when words were only added or removed.
+- practice is one new short sentence with the same main mistake, on a different everyday topic, so the learner can practise fixing the rule rather than remember one sentence; right is its correction.
 - Choose the mistakes that matter most for being understood and sounding natural. Merge repeats.
 - upgrades: up to 5 of the learner's own sentences that were correct but basic ("It was very good", "I am very tired"), each with a more natural or higher-level way to say it. Choose upgrades useful in everyday life: one step above the learner's level, common and natural, never rare idioms or slang. A sentence listed in corrections is not also an upgrade. Never use one of the <target_expressions> as an upgrade's expression: those are tracked under targets. expression is the key phrase to learn, written as in a phrasebook ("worn out", not the whole sentence). whyAr says in a few Arabic words what it adds (more natural, stronger, more polite). Leave upgrades empty if the call is too short or the learner's English was already natural for their level.
 - targets: the learner was practising the expressions in <target_expressions>. Give one entry for each, using the expression exactly as given. status "owned": the learner used it correctly without Nour reminding them. "prompted": they used it only after Nour reminded them or asked for it. "not_used": they did not use it, or used it wrongly. evidence is the learner's exact sentence using it, or empty. A similar or simpler phrase is not a use: if their sentence does not contain the expression itself (or a form of it, like caught up with), the status is "not_used". If no expressions were given, leave targets empty.

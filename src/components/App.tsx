@@ -45,12 +45,14 @@ export default function App() {
   const job = useRef<AbortController | null>(null);
   const t = ui[lang];
   const progress = progressFrom(history);
+  const mistakes = mistakesFrom(history);
   const targets = pickTargets(nb);
+  // Mistakes still showing up: Nour sets up chances to practise them.
+  const rules = mistakes.filter((m) => !m.improved && m.topic !== "other").slice(0, 3).map((m) => ({ topic: m.topic, example: m.latest.natural.slice(0, 200) }));
   const due = dueCards(nb);
   const hiddenKeys = new Set(nb.cards.filter((c) => c.hidden).map((c) => c.key));
   const changeNb = (f: (n: Notebook) => Notebook) => setNb((n) => { const next = f(n); saveNotebook(next); return next; });
   const startReview = (from: "home" | "journey") => { setReviewing({ cards: due, from }); setPage("review"); };
-  const mistakes = mistakesFrom(history);
   const practiceId = mode === "free" ? undefined : pick[mode];
   const practice = findPractice(mode, practiceId);
   const status = planStatus(history, plan);
@@ -204,7 +206,7 @@ export default function App() {
                 <p className="mx-auto mt-5 max-w-sm text-sm text-soft">{t.noLevelYet}</p>
                 {due.length > 0 && <div className="mx-auto mt-3 max-w-sm overflow-hidden rounded-2xl bg-card"><ReviewRow n={due.length} t={t} lang={lang} onClick={() => startReview("home")} /></div>}
               </>}
-            <button onClick={() => { setNotice(null); setFocusRun(null); void call.start(mode, level, practiceId, targets); }}
+            <button onClick={() => { setNotice(null); setFocusRun(null); void call.start(mode, level, practiceId, targets, undefined, rules); }}
               className="orb mx-auto mt-8 grid size-44 place-items-center rounded-full bg-sun text-2xl font-bold shadow-[0_0_0_14px_#ffb23833] hover:shadow-[0_0_0_20px_#ffb23833] active:scale-95">{t.start}</button>
             {alertText && <p role="alert" className="mt-8 rounded-xl bg-card p-4 text-rose">{alertText}</p>}
           </section>
