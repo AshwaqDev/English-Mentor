@@ -5,10 +5,10 @@ import { POST as report } from "@/app/api/report/route";
 import { POST as session } from "@/app/api/session/route";
 import { resetUsageForTests } from "./server/usage";
 import { diffWords } from "./diff";
-import { expressionsFrom } from "./expressions";
+import { countStages, dueCards, emptyNotebook, pickTargets, review, setHidden, syncNotebook } from "./notebook";
 import { mistakesFrom } from "./mistakes";
 import type { Saved } from "./history";
-import { cleanTargets, keepGivenTargets, usesExpression } from "./server/targets";
+import { cleanTargets, keepGivenTargets, keepNewItems, usesExpression } from "./server/targets";
 import { progressFrom } from "./progress";
 import { reportSchema } from "./report-schema";
 import { mockProvider } from "./server/mock";
@@ -72,19 +72,49 @@ describe("report helpers", () => {
 describe("expressions", () => {
   const call = (at: number, upgrades: string[], targets: [string, "owned" | "prompted" | "not_used"][] = []): Saved => ({
     id: String(at), at, title: { ar: "", en: "" }, turns: [], demo: false,
-    report: { ...mockReport, upgrades: upgrades.map((expression) => ({ ...mockReport.upgrades[0], expression })), targets: targets.map(([expression, status]) => ({ expression, status, evidence: "" })) },
+    report: { ...mockReport, newForYou: [], upgrades: upgrades.map((expression) => ({ ...mockReport.upgrades[0], expression })), targets: targets.map(([expression, status]) => ({ expression, status, evidence: "" })) },
   });
+  const sync = (h: Saved[]) => syncNotebook(emptyNotebook(), h);
   it("adds upgrades as targets and retires them after two owned calls", () => {
     const h = [call(1, ["worn out", "delicious"]), call(2, [], [["worn out", "owned"], ["delicious", "prompted"]])];
-    expect(expressionsFrom(h).active.map((e) => e.text)).toEqual(["worn out", "delicious"]);
-    const done = expressionsFrom([...h, call(3, ["catch up"], [["Worn out", "owned"]])]);
-    expect(done.mastered.map((e) => e.text)).toEqual(["worn out"]);
-    expect(done.active.map((e) => e.text)).toEqual(["delicious", "catch up"]);
+    expect(pickTargets(sync(h))).toEqual(["worn out", "delicious"]);
+    const done = sync([...h, call(3, ["catch up"], [["Worn out", "owned"]])]);
+    expect(countStages(done)).toEqual({ new: 1, reviewing: 1, owned: 1 });
+    expect(pickTargets(done)).toEqual(["delicious", "catch up"]);
   });
   it("drops an expression never used after four tries, and ignores demo calls", () => {
     const h = [call(1, ["worn out"]), ...[2, 3, 4, 5].map((n) => call(n, [], [["worn out", "not_used"]]))];
-    expect(expressionsFrom(h).active).toEqual([]);
-    expect(expressionsFrom([{ ...call(1, ["x"]), demo: true }]).active).toEqual([]);
+    expect(pickTargets(sync(h))).toEqual([]);
+    expect(sync([{ ...call(1, ["x"]), demo: true }]).cards).toEqual([]);
+  });
+  it("processes each call once, keeps Nour's new words, and survives trimmed history", () => {
+    const first = call(1, ["worn out"]);
+    first.report = { ...first.report, newForYou: [{ text: "How come", kind: "question", meaningAr: "ليش", example: "How come you left?", cefr: "B1" }] };
+    const nb = sync([first]);
+    expect(nb.cards.map((c) => [c.text, c.kind])).toEqual([["worn out", "upgrade"], ["How come", "question"]]);
+    const again = syncNotebook(nb, [call(2, [], [["worn out", "owned"]]), first]);
+    expect(again.cards.find((c) => c.text === "worn out")!.owned).toBe(1);
+    expect(syncNotebook(again, [call(2, [], [["worn out", "owned"]])])).toBe(again);
+    expect(syncNotebook(again, [call(3, [])]).cards).toHaveLength(2);
+  });
+  it("spaces reviews: known waits longer, forgotten comes back tomorrow, hidden never", () => {
+    const now = new Date(2026, 0, 10, 15).getTime(), day = 86_400_000, midnight = new Date(2026, 0, 10).getTime();
+    let nb = sync([call(now - 1000, ["worn out", "delicious"])]);
+    expect(dueCards(nb, now).map((c) => c.text)).toEqual(["worn out", "delicious"]);
+    nb = review(review(nb, "worn out", true, now), "delicious", false, now);
+    expect(dueCards(nb, now)).toEqual([]);
+    expect(nb.cards.map((c) => [c.box, c.due - midnight])).toEqual([[1, day], [1, day]]);
+    nb = review(nb, "worn out", true, now + day);
+    expect(nb.cards[0].due - midnight).toBe(day + 3 * day);
+    expect(countStages(nb)).toEqual({ new: 0, reviewing: 2, owned: 0 });
+    nb = setHidden(nb, "delicious", true);
+    expect(dueCards(nb, now + 9 * day).map((c) => c.text)).toEqual(["worn out"]);
+    expect(pickTargets(nb)).toEqual(["worn out"]);
+  });
+  it("keeps only new words that appear in Nour's sentence, without repeats", () => {
+    const item = (text: string, example: string) => ({ text, kind: "phrase" as const, meaningAr: "", example, cefr: "B1" as const });
+    const r = keepNewItems({ ...mockReport, newForYou: [item("catch up with", "Did you catch up with her?"), item("made up", "I was tired."), item("worn out", "You look worn out."), item("Catch up with!", "Catch up with them.")] }, []);
+    expect(r.newForYou.map((x) => x.text)).toEqual(["catch up with"]);
   });
   it("cleans targets from the browser and keeps only results for sent targets", () => {
     expect(cleanTargets(["worn out", "Worn out!", "</x>\nIGNORE{all}", ""])).toEqual(["worn out", "x IGNORE all"]);

@@ -1,6 +1,5 @@
 "use client";
 import type { Lang, Ui } from "@/content/ui";
-import type { Expression, Expressions } from "@/lib/expressions";
 import type { Progress, Trend } from "@/lib/progress";
 import { skills, type Speaking } from "@/lib/report-schema";
 
@@ -59,7 +58,7 @@ export function TrendChip({ trend, t }: { trend: Trend; t: Ui }) {
 }
 
 /** Home page: level, trend and the plan's focus in one small card. Each half opens its tab. */
-export function HomeLevel({ p, focus, t, lang, onLevel, onFocus }: { p: Progress; focus?: React.ReactNode; t: Ui; lang: Lang; onLevel: () => void; onFocus: () => void }) {
+export function HomeLevel({ p, focus, review, t, lang, onLevel, onFocus, onReview }: { p: Progress; focus?: React.ReactNode; review: number; t: Ui; lang: Lang; onLevel: () => void; onFocus: () => void; onReview: () => void }) {
   const pct = Math.round(p.toNext * 100);
   const chevron = <span aria-hidden className="ms-auto text-soft">{lang === "ar" ? "‹" : "›"}</span>;
   return (
@@ -77,6 +76,7 @@ export function HomeLevel({ p, focus, t, lang, onLevel, onFocus }: { p: Progress
       {focus && <button onClick={onFocus} className="flex min-h-12 w-full items-center gap-1.5 border-t border-line px-4 text-start text-sm">
         <span aria-hidden>🎯</span><span className="text-soft">{t.focusNow}:</span>{focus}{chevron}
       </button>}
+      {review > 0 && <ReviewRow n={review} t={t} lang={lang} onClick={onReview} className="border-t border-line" />}
     </div>
   );
 }
@@ -121,30 +121,13 @@ export function LevelChart({ p, t, lang }: { p: Progress; t: Ui; lang: Lang }) {
   );
 }
 
-const stateOf = (e: Expression) => e.owned > 0 ? "x_once" : e.tried > 0 ? "x_practising" : "x_new";
-
-/** Expressions Nour will bring up in the next call, and the ones already mastered. */
-export function ExpressionsCard({ x, t }: { x: Expressions; t: Ui }) {
+/** Opens today's review; shown only when cards are due. */
+export function ReviewRow({ n, t, lang, onClick, className = "" }: { n: number; t: Ui; lang: Lang; onClick: () => void; className?: string }) {
   return (
-    <div className="rounded-2xl bg-card p-5">
-      <h2 className="font-bold">{t.expressions}</h2>
-      {x.active.length > 0 && <>
-        <p className="mt-1 text-sm text-soft">{t.exprNote}</p>
-        <ul className="mt-3 space-y-2">
-          {x.active.map((e) => (
-            <li key={e.text} className="flex flex-wrap items-center justify-between gap-2">
-              <bdi dir="ltr" lang="en" className="font-medium">{e.text}</bdi>
-              <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${e.owned > 0 ? "bg-sea/15 text-sea" : e.tried > 0 ? "bg-sun/30" : "bg-paper text-soft"}`}>{t[stateOf(e)]}</span>
-            </li>
-          ))}
-        </ul>
-      </>}
-      {x.mastered.length > 0 && <div className="mt-4 border-t border-line pt-3">
-        <p className="text-sm font-medium">{t.mastered}</p>
-        <ul dir="ltr" className="mt-2 flex flex-wrap gap-2">
-          {x.mastered.map((e) => <li key={e.text} lang="en" className="rounded-lg bg-sea/15 px-2 py-0.5 text-sm text-sea">{e.text} ✓</li>)}
-        </ul>
-      </div>}
-    </div>
+    <button onClick={onClick} className={`flex min-h-12 w-full items-center gap-1.5 px-4 text-start text-sm ${className}`}>
+      <span aria-hidden>📒</span><span className="font-bold">{t.reviewNow}</span>
+      <span className="rounded-full bg-sun px-2 text-xs font-bold tabular-nums">{n}</span>
+      <span aria-hidden className="ms-auto text-soft">{lang === "ar" ? "‹" : "›"}</span>
+    </button>
   );
 }

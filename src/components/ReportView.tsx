@@ -3,13 +3,18 @@ import { useEffect, useState } from "react";
 import type { Lang, Ui } from "@/content/ui";
 import { diffWords, type Piece } from "@/lib/diff";
 import type { Saved } from "@/lib/history";
-import type { StoredReport, TargetResult, Upgrade } from "@/lib/report-schema";
+import type { NewItem, StoredReport, TargetResult, Upgrade } from "@/lib/report-schema";
+import { expressionKey } from "@/lib/expressions";
 import type { Verdict } from "@/lib/progress";
 import { SpeakingCard, TrendChip } from "./Speaking";
 
 const SHOW_CORRECTIONS = 3, SHOW_UPGRADES = 2;
 
-export default function ReportView({ saved, t, lang, lost, next, verdict, focus, onClose, onBack }: { saved: Saved; t: Ui; lang: Lang; lost: boolean; next: string[]; verdict: Verdict | null; focus?: string; onClose: () => void; onBack?: () => void }) {
+export default function ReportView({ saved, t, lang, lost, next, verdict, focus, hidden, onHide, onClose, onBack }: {
+  saved: Saved; t: Ui; lang: Lang; lost: boolean; next: string[]; verdict: Verdict | null; focus?: string;
+  /** Keys of notebook phrases the learner marked as already known. */
+  hidden: Set<string>; onHide: (key: string, hidden: boolean) => void; onClose: () => void; onBack?: () => void;
+}) {
   const r = saved.report;
   const [allFixes, setAllFixes] = useState(false);
   const [allUps, setAllUps] = useState(false);
@@ -60,6 +65,14 @@ export default function ReportView({ saved, t, lang, lost, next, verdict, focus,
         {r.upgrades!.length > SHOW_UPGRADES && <ShowAll open={allUps} n={r.upgrades!.length} t={t} onClick={() => setAllUps(!allUps)} />}
       </section>}
 
+      {!!r.newForYou?.length && <section>
+        <Heading icon="🆕" title={t.newForYou} n={r.newForYou.length} />
+        <p className="mt-1 text-sm text-soft">{t.newNote}</p>
+        <div className="mt-3 space-y-3">
+          {r.newForYou.map((x) => { const k = expressionKey(x.text); return <NewCard key={k} x={x} t={t} known={hidden.has(k)} onKnown={saved.demo ? undefined : (v) => onHide(k, v)} />; })}
+        </div>
+      </section>}
+
       {next.length > 0 && !saved.demo && <section className="rounded-2xl border-2 border-dashed border-sea/40 p-4">
         <h2 className="font-bold">📅 {t.nextTitle}</h2>
         <ul dir="ltr" className="mt-2 flex flex-wrap gap-2">
@@ -89,7 +102,7 @@ export default function ReportView({ saved, t, lang, lost, next, verdict, focus,
   );
 }
 
-function ShowAll({ open, n, t, onClick }: { open: boolean; n: number; t: Ui; onClick: () => void }) {
+export function ShowAll({ open, n, t, onClick }: { open: boolean; n: number; t: Ui; onClick: () => void }) {
   return <button onClick={onClick} aria-expanded={open} className="mt-3 min-h-11 w-full rounded-xl border border-line font-medium text-sea">{open ? t.showLess : `${t.showAll} (${n})`}</button>;
 }
 
@@ -164,6 +177,26 @@ function UpgradeCard({ u, t }: { u: Upgrade; t: Ui }) {
         <span dir="ltr" className="rounded-md bg-paper px-1.5 text-xs font-medium">{u.cefr}</span>
         {u.whyAr && <Ar as="span" text={u.whyAr} className="text-soft" />}
       </p>
+    </article>
+  );
+}
+
+function NewCard({ x, t, known, onKnown }: { x: NewItem; t: Ui; known: boolean; onKnown?: (known: boolean) => void }) {
+  return (
+    <article className={`rounded-2xl bg-card p-4 ${known ? "opacity-60" : ""}`}>
+      <div className="flex items-center justify-between gap-3">
+        <p className="flex flex-wrap items-center gap-2">
+          <bdi dir="ltr" lang="en" className="text-lg font-bold">{x.text}</bdi>
+          <span className="rounded-md bg-paper px-1.5 text-xs font-medium">{t[`k_${x.kind}`]} · <span dir="ltr">{x.cefr}</span></span>
+        </p>
+        <Play text={x.text} label={t.play} />
+      </div>
+      <Ar text={x.meaningAr} className="mt-1" />
+      <p dir="ltr" lang="en" className="mt-2 border-s-2 border-line ps-3 text-soft">{x.example}</p>
+      {onKnown && <div className="mt-2 flex items-center justify-between gap-2 text-sm">
+        <span className="text-soft">{known ? "" : `📒 ${t.inNotebook}`}</span>
+        <button onClick={() => onKnown(!known)} className="min-h-11 px-1 text-soft underline">{known ? t.undo : `✕ ${t.iKnow}`}</button>
+      </div>}
     </article>
   );
 }

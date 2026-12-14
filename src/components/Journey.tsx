@@ -1,25 +1,26 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { Lang, Ui } from "@/content/ui";
-import type { Expressions } from "@/lib/expressions";
 import type { Saved } from "@/lib/history";
 import type { Progress } from "@/lib/progress";
 import { topics } from "@/content/topics";
 import { diffWords } from "@/lib/diff";
 import type { Mistake } from "@/lib/mistakes";
 import { Ar, Marked, Play, Quiz } from "./ReportView";
-import { ExpressionsCard, ProgressCard } from "./Speaking";
+import { ProgressCard } from "./Speaking";
+import { NotebookView } from "./Notebook";
 import PlanView from "./Plan";
 import type { ComponentProps } from "react";
 
 export type Tab = "plan" | "progress" | "mistakes" | "expr" | "calls";
+type NotebookProps = Omit<ComponentProps<typeof NotebookView>, "t" | "lang">;
 type PlanProps = Omit<ComponentProps<typeof PlanView>, "mistakes" | "next" | "t" | "lang">;
 // Remembers the open tab when the learner opens a past report and comes back.
 let lastTab: Tab | null = null;
 
 /** One page for everything the learner has built up: progress, expressions and past calls. */
-export default function Journey({ history, progress, expressions, mistakes, plan, start, t, lang, onOpen, onClear, onBack }: {
-  history: Saved[]; progress: Progress | null; expressions: Expressions; mistakes: Mistake[]; plan: PlanProps; start?: Tab; t: Ui; lang: Lang;
+export default function Journey({ history, progress, notebook, mistakes, plan, start, t, lang, onOpen, onClear, onBack }: {
+  history: Saved[]; progress: Progress | null; notebook: NotebookProps; mistakes: Mistake[]; plan: PlanProps; start?: Tab; t: Ui; lang: Lang;
   onOpen: (h: Saved) => void; onClear: () => void; onBack: () => void;
 }) {
   const [tab, setTabState] = useState<Tab>(start ?? lastTab ?? (plan.status.unlocked ? "plan" : progress ? "progress" : "calls"));
@@ -27,12 +28,12 @@ export default function Journey({ history, progress, expressions, mistakes, plan
   useEffect(() => { if (start) lastTab = start; }, [start]);
   const [confirmClear, setConfirmClear] = useState(false);
   useEffect(() => { window.scrollTo(0, 0); }, []);
-  const hasExpr = expressions.active.length > 0 || expressions.mastered.length > 0;
+  const hasExpr = notebook.nb.cards.length > 0;
   const tabs: [Tab, string, number | null][] = [
     ["plan", t.tab_plan, null],
     ["progress", t.tab_progress, null],
     ["mistakes", t.tab_mistakes, mistakes.filter((m) => !m.improved).length],
-    ["expr", t.tab_expr, expressions.active.length + expressions.mastered.length],
+    ["expr", t.tab_expr, notebook.due],
     ["calls", t.tab_calls, history.length],
   ];
   return (
@@ -58,7 +59,7 @@ export default function Journey({ history, progress, expressions, mistakes, plan
           <p className="mb-3 text-sm text-soft">{t.mistakesNote}</p>
           <div className="space-y-3">{mistakes.map((m) => <MistakeCard key={m.topic} m={m} t={t} lang={lang} />)}</div>
         </>) : <Empty text={t.noMistakesYet} />)}
-        {tab === "expr" && (hasExpr ? <ExpressionsCard x={expressions} t={t} /> : <Empty text={t.noExpr} />)}
+        {tab === "expr" && (hasExpr ? <NotebookView {...notebook} t={t} lang={lang} /> : <Empty text={t.noExpr} />)}
         {tab === "calls" && (history.length ? (<>
           <ul className="divide-y divide-line rounded-2xl bg-card px-4">
             {history.map((h) => (

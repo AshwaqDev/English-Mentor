@@ -39,6 +39,14 @@ const target = z.object({
   status: z.enum(targetStatuses),
   evidence: z.string().describe("The learner's exact sentence using it, or empty"),
 });
+export const newKinds = ["word", "phrase", "question"] as const;
+const fresh = z.object({
+  text: z.string().describe("The word, phrase or question opening, exactly as Nour said it, no placeholders, e.g. 'How come'"),
+  kind: z.enum(newKinds).describe("word: one word; phrase: a fixed phrase or collocation; question: a way to ask something"),
+  meaningAr: z.string().describe("What it means or when to use it, in a few simple Arabic words"),
+  example: z.string().describe("Nour's exact sentence from the call that contains it"),
+  cefr: z.enum(cefrLevels).describe("CEFR level of the item"),
+});
 export const reportSchema = z.object({
   takeawayAr: z.string().describe("The single most useful thing to remember, one short Arabic sentence naming the English word or pattern"),
   summaryAr: z.string().describe("Two warm, honest sentences in simple Arabic"),
@@ -47,24 +55,27 @@ export const reportSchema = z.object({
   corrections: z.array(correction).describe("At most 5 high-impact mistakes; empty if none"),
   upgrades: z.array(upgrade).describe("Up to 5 correct but basic sentences, each said more naturally; empty if none"),
   targets: z.array(target).describe("One entry per given target expression; empty if none were given"),
+  newForYou: z.array(fresh).describe("Up to 5 useful words, phrases or question forms Nour used that are likely new to the learner; empty if none"),
 });
 export type Report = z.infer<typeof reportSchema>;
 export type Speaking = Report["speaking"];
 export type Upgrade = Report["upgrades"][number];
 export type TargetResult = Report["targets"][number];
+export type NewItem = Report["newForYou"][number];
 export const skills = ["grammar", "vocabulary", "fluency"] as const;
 
 /**
  * Shape of reports already saved in browsers. Fields added later are optional,
  * so old reports keep opening.
  */
-export type StoredReport = Omit<Report, "speaking" | "corrections" | "upgrades" | "targets" | "takeawayAr"> & {
+export type StoredReport = Omit<Report, "speaking" | "corrections" | "upgrades" | "targets" | "takeawayAr" | "newForYou"> & {
   takeawayAr?: string;
   /** Reports made before recordings were dropped also judged pronunciation from audio. */
   speaking?: Speaking & { pronunciation?: number };
   pronunciation?: { word: string; hintAr: string }[];
   upgrades?: Report["upgrades"];
   targets?: Report["targets"];
+  newForYou?: Report["newForYou"];
   corrections: (Pick<Report["corrections"][number], "said" | "natural" | "tipAr"> & Partial<Report["corrections"][number]>)[];
 };
 

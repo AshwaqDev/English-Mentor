@@ -21,6 +21,10 @@ export const mockProvider: AiProvider = {
         { said: "I was very tired after work.", upgraded: "I was totally worn out after work.", expression: "worn out", cefr: "B1", whyAr: "أقوى وأكثر طبيعية من very tired." },
         { said: "The food was very good.", upgraded: "The food was delicious.", expression: "delicious", cefr: "A2", whyAr: "كلمة وحدة أدق من very good للأكل." },
       ],
+      newForYou: [
+        { text: "How come", kind: "question" as const, meaningAr: "طريقة ودّية تسأل فيها «ليش؟»", example: "How come you didn't go with them?", cefr: "B1" as const },
+        { text: "catch up with", kind: "phrase" as const, meaningAr: "تلتقي بأحد وتتكلمون عن آخر الأخبار", example: "Did you catch up with your friends this weekend?", cefr: "B1" as const },
+      ],
       targets: targets.map((expression, i) => ({ expression, status: i === 0 ? "owned" as const : "not_used" as const, evidence: "" })),
     };
   },

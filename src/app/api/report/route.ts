@@ -1,7 +1,7 @@
 import { isLevel } from "@/content/levels";
 import { MAX_REPORT_BYTES } from "@/lib/limits";
 import { targetsSchema, turnsSchema } from "@/lib/report-schema";
-import { cleanTargets, keepGivenTargets } from "@/lib/server/targets";
+import { cleanTargets, keepGivenTargets, keepNewItems } from "@/lib/server/targets";
 import { fail, guard } from "@/lib/server/guard";
 import { ProviderBusyError } from "@/lib/server/errors";
 import { take, visitorKey } from "@/lib/server/usage";
@@ -30,7 +30,8 @@ export async function POST(req: Request) {
     const parsedTargets = targetsSchema.safeParse(rawTargets);
     if (!parsedTargets.success) { usage.release(); return fail("bad_request", 400); }
     const targets = cleanTargets(parsedTargets.data);
-    return Response.json(keepGivenTargets(await getProvider().createReport(level, turns.data, targets), targets), { headers: { "Cache-Control": "no-store" } });
+    const report = keepGivenTargets(await getProvider().createReport(level, turns.data, targets), targets);
+    return Response.json(keepNewItems(report, targets), { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     usage.release();
     // Zod/JSON errors can contain report text, so log only the error type.

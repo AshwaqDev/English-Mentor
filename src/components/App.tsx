@@ -6,14 +6,15 @@ import { ui, type Lang } from "@/content/ui";
 import { useCall, type CallResult } from "@/hooks/useCall";
 import { preloadVoice } from "@/lib/voice";
 import { clearHistory, loadHistory, saveHistory, type Saved } from "@/lib/history";
-import { expressionsFrom } from "@/lib/expressions";
+import { clearNotebook, dueCards, emptyNotebook, loadNotebook, nextDue, pickTargets, review, saveNotebook, setHidden, syncNotebook, type Card, type Notebook } from "@/lib/notebook";
 import { mistakesFrom } from "@/lib/mistakes";
 import { reportSchema } from "@/lib/report-schema";
 import CallView from "./CallView";
 import ReportView, { Ar } from "./ReportView";
 import Journey, { type Tab } from "./Journey";
 import type { PlanState } from "./Plan";
-import { HomeLevel } from "./Speaking";
+import { HomeLevel, ReviewRow } from "./Speaking";
+import { ReviewView } from "./Notebook";
 import { progressFrom, verdictFor } from "@/lib/progress";
 import { loadPlan, planInputFrom, planSchema, planStatus, savePlan, type PlanFocus, type StoredPlan } from "@/lib/plan";
 import { topics } from "@/content/topics";
@@ -31,7 +32,9 @@ export default function App() {
   const [failed, setFailed] = useState<"error" | "busy" | "limit" | null>(null);
   const [lostNote, setLostNote] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
-  const [page, setPage] = useState<"home" | "journey">("home");
+  const [page, setPage] = useState<"home" | "journey" | "review">("home");
+  const [nb, setNb] = useState<Notebook>(emptyNotebook);
+  const [reviewing, setReviewing] = useState<{ cards: Card[]; from: "home" | "journey" } | null>(null);
   const [startTab, setStartTab] = useState<Tab | undefined>();
   const [ready, setReady] = useState(false);
   const [plan, setPlan] = useState<StoredPlan | null>(null);
@@ -41,7 +44,11 @@ export default function App() {
   const job = useRef<AbortController | null>(null);
   const t = ui[lang];
   const progress = progressFrom(history);
-  const expressions = expressionsFrom(history);
+  const targets = pickTargets(nb);
+  const due = dueCards(nb);
+  const hiddenKeys = new Set(nb.cards.filter((c) => c.hidden).map((c) => c.key));
+  const changeNb = (f: (n: Notebook) => Notebook) => setNb((n) => { const next = f(n); saveNotebook(next); return next; });
+  const startReview = (from: "home" | "journey") => { setReviewing({ cards: due, from }); setPage("review"); };
   const mistakes = mistakesFrom(history);
   const practiceId = mode === "free" ? undefined : pick[mode];
   const practice = findPractice(mode, practiceId);
@@ -52,7 +59,10 @@ export default function App() {
   const openJourney = (tab?: Tab) => { setStartTab(tab); setPage("journey"); };
 
   useEffect(() => {
-    setHistory(loadHistory());
+    const h = loadHistory();
+    setHistory(h);
+    const n = syncNotebook(loadNotebook(), h);
+    saveNotebook(n); setNb(n);
     setPlan(loadPlan());
     setReady(true);
     try { if (localStorage.getItem("english-mentor:lang") === "en") setLang("en"); const v = localStorage.getItem("english-mentor:level"); if (isLevel(v)) setLevel(v); } catch { /* blocked */ }
@@ -89,7 +99,9 @@ export default function App() {
       const res = await fetch("/api/report", { method: "POST", body: form, signal: ctl.signal });
       if (!res.ok) throw new Error(res.status === 503 ? "busy" : res.status === 429 ? "limit" : "report");
       const item: Saved = { id: crypto.randomUUID(), at: Date.now(), title: name, turns: r.turns, report: reportSchema.parse(await res.json()), demo: r.demo, level: r.level };
-      setHistory(saveHistory(item));
+      const all = saveHistory(item);
+      setHistory(all);
+      setNb((n) => { const next = syncNotebook(n, all); saveNotebook(next); return next; });
       setLostNote(r.lost);
       setOpen(item);
       setPending(null);
@@ -97,10 +109,10 @@ export default function App() {
   }, []);
 
   // Writes the study plan from a summary of saved calls: every few calls, or when asked.
-  const writePlan = useCallback(async (h: Saved[], lvl: Level) => {
+  const writePlan = useCallback(async (h: Saved[], lvl: Level, practising: string[]) => {
     setPlanState("busy");
     try {
-      const input = planInputFrom(h, lvl, mistakesFrom(h), expressionsFrom(h).active.map((e) => e.text));
+      const input = planInputFrom(h, lvl, mistakesFrom(h), practising);
       const res = await fetch("/api/plan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input), signal: AbortSignal.timeout(110_000) });
       if (!res.ok) throw new Error("plan");
       const stored = { at: Date.now(), plan: planSchema.parse(await res.json()) };
@@ -108,7 +120,8 @@ export default function App() {
     } catch { planFailed.current = true; setPlanState("error"); }
   }, []);
   useEffect(() => {
-    if (ready && status.due && planState === "idle" && !planFailed.current) void writePlan(history, level);
+    if (ready && status.due && planState === "idle" && !planFailed.current) void writePlan(history, level, targets);
+    // targets comes from the notebook; the plan only needs the list at the moment it is written.
   }, [ready, status.due, planState, history, level, writePlan]);
 
   const call = useCall((r) => {
@@ -146,14 +159,20 @@ export default function App() {
         </main>
       ) : open ? (
         <ReportView saved={open} t={t} lang={lang} lost={lostNote} verdict={verdictFor(history, open)}
-          focus={plan?.plan.focus[0]?.titleAr ?? (mistakes.find((m) => !m.improved) ? topics[mistakes.find((m) => !m.improved)!.topic][lang] : undefined)} next={open.id === history[0]?.id ? expressions.active.map((e) => e.text) : []} onClose={() => { setOpen(null); setLostNote(false); setPage("home"); }}
+          hidden={hiddenKeys} onHide={(k, v) => changeNb((n) => setHidden(n, k, v))}
+          focus={plan?.plan.focus[0]?.titleAr ?? (mistakes.find((m) => !m.improved) ? topics[mistakes.find((m) => !m.improved)!.topic][lang] : undefined)} next={open.id === history[0]?.id ? targets : []} onClose={() => { setOpen(null); setLostNote(false); setPage("home"); }}
           onBack={page === "journey" ? () => setOpen(null) : undefined} />
+      ) : page === "review" && reviewing ? (
+        <ReviewView cards={reviewing.cards} nextAt={nextDue(nb)} t={t} lang={lang}
+          onAnswer={(key, knew) => changeNb((n) => review(n, key, knew))}
+          onClose={() => { setPage(reviewing.from); setReviewing(null); }} />
       ) : page === "journey" ? (
-        <Journey history={history} progress={progress} expressions={expressions} mistakes={mistakes} t={t} lang={lang} start={startTab}
+        <Journey history={history} progress={progress}
+          notebook={{ nb, due: due.length, targets, onReview: () => startReview("journey"), onHide: (k, v) => changeNb((n) => setHidden(n, k, v)) }} mistakes={mistakes} t={t} lang={lang} start={startTab}
           plan={{ stored: plan, status, state: planState,
-            onRefresh: () => { planFailed.current = false; void writePlan(history, level); },
-            onPractice: (f) => { setNotice(null); setFocusRun(f); void call.start("free", level, undefined, expressions.active.map((e) => e.text), { topic: f.topic, task: f.coachEn || f.taskAr }); } }}
-          onOpen={setOpen} onClear={() => { clearHistory(); setHistory([]); savePlan(null); setPlan(null); planFailed.current = false; }} onBack={() => { setStartTab(undefined); setPage("home"); }} />
+            onRefresh: () => { planFailed.current = false; void writePlan(history, level, targets); },
+            onPractice: (f) => { setNotice(null); setFocusRun(f); void call.start("free", level, undefined, targets, { topic: f.topic, task: f.coachEn || f.taskAr }); } }}
+          onOpen={setOpen} onClear={() => { clearHistory(); setHistory([]); clearNotebook(); setNb(emptyNotebook()); savePlan(null); setPlan(null); planFailed.current = false; }} onBack={() => { setStartTab(undefined); setPage("home"); }} />
       ) : (
         <main className="flex flex-1 flex-col">
           <section className="pt-4 text-center">
@@ -161,9 +180,13 @@ export default function App() {
             <p className="mt-2 text-soft">{t.sub}</p>
             {progress
               ? <HomeLevel p={progress} t={t} lang={lang} onLevel={() => openJourney("progress")} onFocus={() => openJourney("plan")}
+                  review={due.length} onReview={() => startReview("home")}
                   focus={plan && status.unlocked ? <Ar as="span" text={plan.plan.focus[0].titleAr} className="truncate font-bold" /> : undefined} />
-              : <p className="mx-auto mt-5 max-w-sm text-sm text-soft">{t.noLevelYet}</p>}
-            <button onClick={() => { setNotice(null); setFocusRun(null); void call.start(mode, level, practiceId, expressions.active.map((e) => e.text)); }}
+              : <>
+                <p className="mx-auto mt-5 max-w-sm text-sm text-soft">{t.noLevelYet}</p>
+                {due.length > 0 && <div className="mx-auto mt-3 max-w-sm overflow-hidden rounded-2xl bg-card"><ReviewRow n={due.length} t={t} lang={lang} onClick={() => startReview("home")} /></div>}
+              </>}
+            <button onClick={() => { setNotice(null); setFocusRun(null); void call.start(mode, level, practiceId, targets); }}
               className="orb mx-auto mt-8 grid size-44 place-items-center rounded-full bg-sun text-2xl font-bold shadow-[0_0_0_14px_#ffb23833] hover:shadow-[0_0_0_20px_#ffb23833] active:scale-95">{t.start}</button>
             {alertText && <p role="alert" className="mt-8 rounded-xl bg-card p-4 text-rose">{alertText}</p>}
           </section>
