@@ -8,7 +8,8 @@
     "start": "next start -H \"$([ -n \"$RENDER\" ] && echo 0.0.0.0 || echo localhost)\" -p \"${PORT:-3100}\"",
     "start:render": "npm start",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

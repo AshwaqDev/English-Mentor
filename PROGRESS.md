@@ -3,6 +3,7 @@
 Update this at the end of every session. Newest first.
 
 ## Done
+- `npm run check`: runs the type check, then the tests (33 passing). Listed under Commands in AGENTS.md
 - Live voice call with Nour (Gemini Live), 4 levels, free talk / role-play / guided lessons
 - Feedback report in Arabic: CEFR level, scores, corrections explained, strengths
 - "How do I say…" coaching and target expressions carried across calls
@@ -22,7 +23,9 @@ Update this at the end of every session. Newest first.
 - Ideas from README "Not done yet": sign-in, history across devices, usage counts that survive restarts
 
 ## Known bugs
-- (none written down yet)
+- Not a bug yet: Vitest warns that `vitest.config.ts` uses ESM syntax in a file loaded as CommonJS,
+  which a future Vite major version will reject. Fix later by renaming to `vitest.config.mts`
+  or setting `"type": "module"` in package.json.
 
 ## Decisions, and why
 - No sign-in for now: testers are anonymous. Site-wide daily call cap is the real cost limit.

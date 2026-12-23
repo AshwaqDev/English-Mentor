@@ -27,6 +27,7 @@ Flash models for reports).
 - Tests: `npm test`
 - Type check: `npm run typecheck`
 - Build: `npm run build`
+- All checks (type check, then tests): `npm run check`
 
 ## Where things are
 - `src/content/` – practice scenarios, levels, grammar topics, and ALL screen text (`ui.ts`, Arabic + English)
