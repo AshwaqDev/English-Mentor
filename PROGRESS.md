@@ -3,6 +3,8 @@
 Update this at the end of every session. Newest first.
 
 ## Done
+- Progress page is one short view instead of 5 tabs of lists: level, one focus with a practice call,
+  today's review and the last 7 days (`src/lib/summary.ts`). Calls, mistakes and phrases moved to a searchable archive
 - `npm run check`: runs the type check, then the tests (33 passing). Listed under Commands in AGENTS.md
 - Live voice call with Nour (Gemini Live), 4 levels, free talk / role-play / guided lessons
 - Feedback report in Arabic: CEFR level, scores, corrections explained, strengths
@@ -19,7 +21,8 @@ Update this at the end of every session. Newest first.
 - (nothing: write the current task here)
 
 ## Next
-- (choose one and write it here)
+- Proposed, waiting for Ashwaq's OK: Nour's memory (what was said last time, measured level, one goal per call),
+  then a skill path to the next level
 - Ideas from README "Not done yet": sign-in, history across devices, usage counts that survive restarts
 
 ## Known bugs

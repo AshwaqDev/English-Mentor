@@ -19,6 +19,7 @@ import { POST as explain } from "@/app/api/explain/route";
 import { asksToSave, starLast } from "@/hooks/useCall";
 import { planInputFrom, planInputSchema, planSchema, planStatus } from "./plan";
 import { verdictFor } from "./progress";
+import { focusFrom, matches, weekFrom } from "./summary";
 
 afterEach(() => vi.unstubAllEnvs());
 const mockReport = await mockProvider.createReport("beginner", [], ["worn out"]);
@@ -272,5 +273,38 @@ describe("study plan", () => {
     expect(p).toContain("TODAY'S FOCUS: Past simple");
     expect(p).toContain("Ask about their weekend.");
     expect(mentorPrompt("free", "beginner")).not.toContain("TODAY'S FOCUS");
+  });
+});
+describe("progress summary", () => {
+  const day = 86_400_000, now = 100 * day;
+  const fix = (topic: "past_simple" | "articles" | "future") => ({ ...mockReport.corrections[0], said: `my ${topic}`, topic });
+  const call = (at: number, topics: Parameters<typeof fix>[0][], owned: string[] = [], demo = false): Saved => ({
+    id: String(at), at, title: { ar: "", en: "" }, turns: [], demo,
+    report: { ...mockReport, corrections: topics.map(fix), targets: owned.map((expression) => ({ expression, status: "owned" as const, evidence: "" })) },
+  });
+  const planFor = (...ids: ("past_simple" | "articles")[]) => ({ at: now, plan: { noteAr: "", nextLevelAr: [], focus: ids.map((topic) => ({
+    topic, titleAr: topic, whyAr: "", example: { said: "", natural: "" }, lessonAr: "", examples: [], taskAr: "task", coachEn: "coach" })) } });
+  it("picks one focus: the plan first, but never a mistake that has already stopped", () => {
+    const h = [call(1, ["articles", "past_simple"]), call(2, ["past_simple", "future"]), call(3, ["past_simple"]), call(4, ["future"])];
+    const m = mistakesFrom(h);
+    expect(m.find((x) => x.topic === "articles")?.improved).toBe(true);
+    expect(focusFrom(h, m, planFor("articles", "past_simple"))).toMatchObject({ topic: "past_simple", seen: 3, of: 4, coach: "coach", next: "future" });
+    expect(focusFrom(h, m, null)).toMatchObject({ topic: "past_simple", next: "future", taskAr: null });
+    expect(focusFrom([], [], null)).toBeNull();
+  });
+  it("reports only what changed in the last 7 days", () => {
+    const h = [
+      call(now - 13 * day, ["past_simple", "articles"], ["worn out"]), call(now - 12 * day, ["past_simple"]), call(now - 11 * day, ["past_simple"]), call(now - 10 * day, ["past_simple"]),
+      call(now - 3 * day, [], ["worn out"]), call(now - 2 * day, []), call(now - day, []), call(now - day + 1, [], [], true),
+    ];
+    const w = weekFrom(h, now);
+    expect([w.calls, w.callsBefore, w.owned]).toEqual([3, 4, ["worn out"]]);
+    // Articles had stopped before this week, so it is not news.
+    expect(w.solved.map((x) => x.topic)).toEqual(["past_simple"]);
+  });
+  it("searches the archive without caring about case or extra spaces", () => {
+    expect(matches("  WORN  out ", [undefined, "I'm worn out."])).toBe(true);
+    expect(matches("tired", ["worn out"])).toBe(false);
+    expect(matches(" ", [])).toBe(true);
   });
 });

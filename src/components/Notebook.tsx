@@ -1,77 +1,17 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { Lang, Ui } from "@/content/ui";
-import { countStages, nextDue, stageOf, type Card, type Notebook, type Stage } from "@/lib/notebook";
-import { Ar, Marked, NUM, Play, ShowAll } from "./ReportView";
+import { stageOf, type Card, type Stage } from "@/lib/notebook";
+import { Ar, Marked, NUM, Play } from "./ReportView";
 import { diffWords } from "@/lib/diff";
 
-const SHOW_CARDS = 12;
 const stageTone: Record<Stage, string> = { new: "bg-paper text-soft", reviewing: "bg-sun/30", owned: "bg-sea/15 text-sea" };
 
 const day = (at: number, lang: Lang) =>
   new Intl.DateTimeFormat(lang === "ar" ? "ar-u-ca-gregory-nu-latn" : "en", { weekday: "long", day: "numeric", month: "short" }).format(at);
 
-/** The notebook tab: where phrases stand, today's review, what Nour brings up next, and every phrase. */
-export function NotebookView({ nb, due, targets, t, lang, onReview, onHide }: {
-  nb: Notebook; due: number; targets: string[]; t: Ui; lang: Lang; onReview: () => void; onHide: (key: string, hidden: boolean) => void;
-}) {
-  const [all, setAll] = useState(false);
-  const n = countStages(nb);
-  const shown = nb.cards.filter((c) => !c.hidden);
-  const hidden = nb.cards.filter((c) => c.hidden);
-  const next = nextDue(nb);
-  return (
-    <div className="space-y-5">
-      <section className="rounded-2xl bg-card p-4">
-        <ol className="grid grid-cols-3 gap-2 text-center">
-          {(["new", "reviewing", "owned"] as const).map((s, i) => (
-            <li key={s} className="relative rounded-xl bg-paper py-2">
-              {i > 0 && <span aria-hidden className="absolute -start-2 top-1/2 -translate-y-1/2 text-xs text-soft">{lang === "ar" ? "←" : "→"}</span>}
-              <b className={`block text-2xl tabular-nums ${s === "owned" ? "text-sea" : ""}`}>{n[s]}</b>
-              <span className="text-xs text-soft">{t[`nb_${s}`]}</span>
-            </li>
-          ))}
-        </ol>
-        <p className="mt-2 text-xs text-soft">{t.nb_stagesNote}</p>
-        {due > 0
-          ? <button onClick={onReview} className="mt-4 min-h-14 w-full rounded-xl bg-sun font-bold">📒 {t.reviewNow} ({due})</button>
-          : <p className="mt-4 rounded-xl bg-paper px-3 py-2 text-sm">{t.noReview}{next && <> {t.nextReview}: <b>{day(next, lang)}</b></>}</p>}
-      </section>
-
-      {targets.length > 0 && <section className="rounded-2xl border-2 border-dashed border-sea/40 p-4">
-        <h2 className="font-bold">📅 {t.nextTitle}</h2>
-        <p className="mt-1 text-sm text-soft">{t.exprNote}</p>
-        <ul dir="ltr" className="mt-2 flex flex-wrap gap-2">
-          {targets.map((x) => <li key={x} lang="en" className="rounded-xl bg-sea/10 px-3 py-1 font-medium text-sea">{x}</li>)}
-        </ul>
-      </section>}
-
-      <section>
-        <h2 className="mb-2 font-bold">{t.nbAll}</h2>
-        <div className="divide-y divide-line rounded-2xl bg-card">
-          {(all ? shown : shown.slice(0, SHOW_CARDS)).map((c) => <CardRow key={c.key} c={c} t={t} onHide={() => onHide(c.key, true)} />)}
-        </div>
-        {shown.length > SHOW_CARDS && <ShowAll open={all} n={shown.length} t={t} onClick={() => setAll(!all)} />}
-      </section>
-
-      {hidden.length > 0 && <details className="group rounded-2xl bg-card px-4">
-        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between text-sm font-medium text-soft">
-          {t.hiddenList} ({hidden.length})<span aria-hidden className="transition group-open:rotate-180">▾</span>
-        </summary>
-        <ul className="pb-3">
-          {hidden.map((c) => (
-            <li key={c.key} className="flex min-h-11 items-center justify-between gap-2">
-              <bdi dir="ltr" lang="en">{c.text}</bdi>
-              <button onClick={() => onHide(c.key, false)} className="min-h-11 px-2 text-sm font-medium text-sea">{t.restore}</button>
-            </li>
-          ))}
-        </ul>
-      </details>}
-    </div>
-  );
-}
-
-function CardRow({ c, t, onHide }: { c: Card; t: Ui; onHide: () => void }) {
+/** One saved phrase in the archive; tap to open. */
+export function CardRow({ c, t, onHide }: { c: Card; t: Ui; onHide: () => void }) {
   const s = stageOf(c);
   return (
     <details className="group">
@@ -92,7 +32,7 @@ function CardRow({ c, t, onHide }: { c: Card; t: Ui; onHide: () => void }) {
           <p dir="ltr" lang="en" className="font-medium">{c.example}</p>
           <Play text={c.example} label={t.play} />
         </div>
-        {s !== "owned" && <button onClick={onHide} className="min-h-11 text-sm text-soft underline">✕ {t.iKnow}</button>}
+        {(c.hidden || s !== "owned") && <button onClick={onHide} className="min-h-11 text-sm text-soft underline">{c.hidden ? t.restore : `✕ ${t.iKnow}`}</button>}
       </div>
     </details>
   );

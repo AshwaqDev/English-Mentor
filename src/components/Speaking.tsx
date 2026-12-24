@@ -41,15 +41,6 @@ export function SpeakingCard({ s, t, title, note, change, bare = false }: { s: S
   );
 }
 
-export function ProgressCard({ p, t, lang }: { p: Progress; t: Ui; lang: Lang }) {
-  return (
-    <div className="space-y-3">
-      {p.timeline.length > 1 && <LevelChart p={p} t={t} lang={lang} />}
-      <SpeakingCard s={p.latest} t={t} title={t.lastCall} note={p.calls > 1 ? t.fromCalls : t.estimate} change={p.change} />
-    </div>
-  );
-}
-
 const trendStyle = { up: ["▲", "bg-sea/15 text-sea"], same: ["●", "bg-paper text-soft"], down: ["▼", "bg-rose/15 text-rose"] } as const;
 
 export function TrendChip({ trend, t }: { trend: Trend; t: Ui }) {
@@ -57,23 +48,29 @@ export function TrendChip({ trend, t }: { trend: Trend; t: Ui }) {
   return <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-bold ${cls}`}><span aria-hidden>{icon}</span>{t[`trend_${trend}`]}</span>;
 }
 
-/** Home page: level, trend and the plan's focus in one small card. Each half opens its tab. */
-export function HomeLevel({ p, focus, review, t, lang, onLevel, onFocus, onReview }: { p: Progress; focus?: React.ReactNode; review: number; t: Ui; lang: Lang; onLevel: () => void; onFocus: () => void; onReview: () => void }) {
-  const pct = Math.round(p.toNext * 100);
+/** How far the recent calls are toward the next level. */
+export function LevelBar({ p }: { p: Progress }) {
+  return (
+    <span className="mt-3 flex items-center gap-2 text-xs">
+      <span className="h-2 flex-1 overflow-hidden rounded-full bg-paper"><span className="block h-full rounded-full bg-sun" style={{ width: `${Math.max(4, Math.round(p.toNext * 100))}%` }} /></span>
+      {p.next ? <bdi dir="ltr" className="font-bold">{p.next}</bdi> : <span aria-hidden>🏆</span>}
+    </span>
+  );
+}
+
+/** Home page: level, trend and the plan's focus in one small card. Both open the progress page. */
+export function HomeLevel({ p, focus, review, t, lang, onOpen, onReview }: { p: Progress; focus?: React.ReactNode; review: number; t: Ui; lang: Lang; onOpen: () => void; onReview: () => void }) {
   const chevron = <span aria-hidden className="ms-auto text-soft">{lang === "ar" ? "‹" : "›"}</span>;
   return (
     <div className="mx-auto mt-5 w-full max-w-sm overflow-hidden rounded-2xl bg-card text-start">
-      <button onClick={onLevel} className="block w-full p-4 text-start" aria-label={`${t.levelNow} ${p.level}${p.trend ? `, ${t[`trend_${p.trend}`]}` : ""}. ${t.seeProgress}`}>
+      <button onClick={onOpen} className="block w-full p-4 text-start" aria-label={`${t.levelNow} ${p.level}${p.trend ? `, ${t[`trend_${p.trend}`]}` : ""}. ${t.seeProgress}`}>
         <span className="flex items-center justify-between gap-2">
           <span className="flex items-baseline gap-2"><span className="text-sm text-soft">{t.levelNow}</span><b dir="ltr" className="text-2xl text-sea">{p.level}</b></span>
           {p.trend && <TrendChip trend={p.trend} t={t} />}
         </span>
-        <span className="mt-3 flex items-center gap-2 text-xs">
-          <span className="h-2 flex-1 overflow-hidden rounded-full bg-paper"><span className="block h-full rounded-full bg-sun" style={{ width: `${Math.max(4, pct)}%` }} /></span>
-          {p.next ? <bdi dir="ltr" className="font-bold">{p.next}</bdi> : <span aria-hidden>🏆</span>}
-        </span>
+        <LevelBar p={p} />
       </button>
-      {focus && <button onClick={onFocus} className="flex min-h-12 w-full items-center gap-1.5 border-t border-line px-4 text-start text-sm">
+      {focus && <button onClick={onOpen} className="flex min-h-12 w-full items-center gap-1.5 border-t border-line px-4 text-start text-sm">
         <span aria-hidden>🎯</span><span className="text-soft">{t.focusNow}:</span>{focus}{chevron}
       </button>}
       {review > 0 && <ReviewRow n={review} t={t} lang={lang} onClick={onReview} className="border-t border-line" />}
@@ -91,7 +88,7 @@ export function LevelChart({ p, t, lang }: { p: Progress; t: Ui; lang: Lang }) {
   const bands = Array.from({ length: hi - lo }, (_, i) => lo + i);
   const fmt = (at: number) => new Intl.DateTimeFormat(lang === "ar" ? "ar-u-ca-gregory-nu-latn" : "en", { day: "numeric", month: "short" }).format(at);
   return (
-    <figure dir="ltr" className="rounded-2xl bg-card p-4">
+    <figure dir="ltr">
       <figcaption dir={lang === "ar" ? "rtl" : "ltr"} className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-bold">{t.levelPath}</p>
         <span className="flex items-center gap-2"><b dir="ltr" className="text-xl text-sea">{p.level}</b>{p.trend && <TrendChip trend={p.trend} t={t} />}</span>

@@ -1,41 +1,36 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import type { Lang, Ui } from "@/content/ui";
-import type { Saved } from "@/lib/history";
-import type { Progress } from "@/lib/progress";
 import { topics } from "@/content/topics";
-import { diffWords } from "@/lib/diff";
-import type { Mistake } from "@/lib/mistakes";
-import { Ar, Marked, Play, Quiz } from "./ReportView";
-import { ProgressCard } from "./Speaking";
-import { NotebookView } from "./Notebook";
-import PlanView from "./Plan";
-import type { ComponentProps } from "react";
+import type { planStatus, StoredPlan } from "@/lib/plan";
+import type { Progress } from "@/lib/progress";
+import type { NowFocus, Week } from "@/lib/summary";
+import Archive, { BeforeAfter, resetArchive } from "./Archive";
+import { Ar, Fold } from "./ReportView";
+import { LevelBar, LevelChart, ReviewRow, SpeakingCard, TrendChip } from "./Speaking";
 
-export type Tab = "plan" | "progress" | "mistakes" | "expr" | "calls";
-type NotebookProps = Omit<ComponentProps<typeof NotebookView>, "t" | "lang">;
-type PlanProps = Omit<ComponentProps<typeof PlanView>, "mistakes" | "next" | "t" | "lang">;
-// Remembers the open tab when the learner opens a past report and comes back.
-let lastTab: Tab | null = null;
+export type PlanState = "idle" | "busy" | "error";
+type ArchiveProps = Omit<ComponentProps<typeof Archive>, "t" | "lang" | "onBack">;
+// Remembers the archive when the learner opens a past report from it and comes back.
+let inArchive = false;
+export const resetJourney = () => { inArchive = false; resetArchive(); };
 
-/** One page for everything the learner has built up: progress, expressions and past calls. */
-export default function Journey({ history, progress, notebook, mistakes, plan, start, t, lang, onOpen, onClear, onBack }: {
-  history: Saved[]; progress: Progress | null; notebook: NotebookProps; mistakes: Mistake[]; plan: PlanProps; start?: Tab; t: Ui; lang: Lang;
-  onOpen: (h: Saved) => void; onClear: () => void; onBack: () => void;
+/**
+ * Progress in one short page that never grows: where you are, what changed this week, and the one
+ * thing to do now. Everything else waits in the archive.
+ */
+export default function Journey({ progress, week, focus, due, plan, archive, t, lang, onReview, onPractice, onBack }: {
+  progress: Progress | null; week: Week; focus: NowFocus | null; due: number; archive: ArchiveProps; t: Ui; lang: Lang;
+  plan: { stored: StoredPlan | null; status: ReturnType<typeof planStatus>; state: PlanState; onRefresh: () => void };
+  onReview: () => void; onPractice: (f: NowFocus) => void; onBack: () => void;
 }) {
-  const [tab, setTabState] = useState<Tab>(start ?? lastTab ?? (plan.status.unlocked ? "plan" : progress ? "progress" : "calls"));
-  const setTab = (x: Tab) => { lastTab = x; setTabState(x); };
-  useEffect(() => { if (start) lastTab = start; }, [start]);
-  const [confirmClear, setConfirmClear] = useState(false);
+  const [showArchive, setShowArchive] = useState(inArchive);
+  const go = (v: boolean) => { inArchive = v; if (!v) resetArchive(); setShowArchive(v); window.scrollTo(0, 0); };
   useEffect(() => { window.scrollTo(0, 0); }, []);
-  const hasExpr = notebook.nb.cards.length > 0;
-  const tabs: [Tab, string, number | null][] = [
-    ["plan", t.tab_plan, null],
-    ["progress", t.tab_progress, null],
-    ["mistakes", t.tab_mistakes, mistakes.filter((m) => !m.improved).length],
-    ["expr", t.tab_expr, notebook.due],
-    ["calls", t.tab_calls, history.length],
-  ];
+  if (showArchive) return <Archive {...archive} t={t} lang={lang} onBack={() => go(false)} />;
+
+  const win = week.solved[0], note = plan.stored?.plan.noteAr, needs = plan.stored?.plan.nextLevelAr ?? [];
+  const name = (topic: keyof typeof topics) => topics[topic][lang];
   return (
     <main className="space-y-5 pb-6">
       <div>
@@ -43,99 +38,61 @@ export default function Journey({ history, progress, notebook, mistakes, plan, s
         <h1 className="mt-1 text-2xl font-bold">{t.journey}</h1>
       </div>
 
-      <div role="tablist" className="sticky top-0 z-10 grid grid-cols-5 gap-1 rounded-2xl bg-line/60 p-1 backdrop-blur">
-        {tabs.map(([id, label, n]) => (
-          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-            className={`flex min-h-12 flex-wrap items-center justify-center gap-x-1 rounded-xl px-0.5 text-[13px] font-medium leading-tight ${tab === id ? "bg-card" : "text-soft"}`}>
-            {label}{n != null && n > 0 && <span className="rounded-full bg-paper px-1.5 text-xs tabular-nums">{n}</span>}
-          </button>
-        ))}
-      </div>
-
-      <div role="tabpanel">
-        {tab === "plan" && <PlanView {...plan} mistakes={mistakes} next={progress?.next ?? null} t={t} lang={lang} />}
-        {tab === "progress" && (progress ? <ProgressCard p={progress} t={t} lang={lang} /> : <Empty text={t.noProgress} />)}
-        {tab === "mistakes" && (mistakes.length ? (<>
-          <p className="mb-3 text-sm text-soft">{t.mistakesNote}</p>
-          <div className="space-y-3">{mistakes.map((m) => <MistakeCard key={m.topic} m={m} t={t} lang={lang} />)}</div>
-        </>) : <Empty text={t.noMistakesYet} />)}
-        {tab === "expr" && (hasExpr ? <NotebookView {...notebook} t={t} lang={lang} /> : <Empty text={t.noExpr} />)}
-        {tab === "calls" && (history.length ? (<>
-          <ul className="divide-y divide-line rounded-2xl bg-card px-4">
-            {history.map((h) => (
-              <li key={h.id}><button onClick={() => onOpen(h)} className="flex min-h-14 w-full items-center justify-between gap-4 text-start">
-                <span>
-                  <span className="block font-medium">{h.title[lang]}</span>
-                  <span className="block text-sm text-soft">{date(h.at, lang)}{h.level && ` · ${t[h.level]}`}</span>
-                </span>
-                <span className="flex items-center gap-2">
-                  {h.report.speaking && h.report.speaking.cefr && !h.demo && <span dir="ltr" className="rounded-md bg-paper px-2 text-sm font-medium">{h.report.speaking.cefr}</span>}
-                  <span aria-hidden className="text-soft">{lang === "ar" ? "‹" : "›"}</span>
-                </span>
-              </button></li>
-            ))}
-          </ul>
-          <div className="mt-3 flex gap-4 text-sm">
-            {confirmClear ? (<>
-              <button onClick={() => { onClear(); setConfirmClear(false); }} className="min-h-11 font-medium text-rose">{t.clearSure}</button>
-              <button onClick={() => setConfirmClear(false)} className="min-h-11 text-soft">{t.cancel}</button>
-            </>) : <button onClick={() => setConfirmClear(true)} className="min-h-11 text-soft underline">{t.clear}</button>}
+      {!progress ? <p className="rounded-2xl border-2 border-dashed border-line p-6 text-center text-soft">{t.noProgress}</p> : (
+        <section className="rounded-3xl bg-card px-5 pt-5" aria-label={t.levelNow}>
+          <div className="flex items-center justify-between gap-2">
+            <p className="flex items-baseline gap-2"><span className="text-soft">{t.levelNow}</span><b dir="ltr" className="text-4xl text-sea">{progress.level}</b></p>
+            {progress.trend && <TrendChip trend={progress.trend} t={t} />}
           </div>
-        </>) : <Empty text={t.noCalls} />)}
-      </div>
+          <LevelBar p={progress} />
+          {note && <Ar text={note} className="mt-4 leading-relaxed" />}
+          <div className="mt-3 border-t border-line">
+            <Fold title={t.levelDetail}>
+              <div className="space-y-5">
+                {needs.length > 0 && <div>
+                  <p className="font-bold">🚀 {progress.next ? <>{t.planNext} <bdi dir="ltr">{progress.next}</bdi></> : t.planTop}</p>
+                  <ul className="mt-2 space-y-2">{needs.map((x, i) => <li key={i} className="flex gap-2"><span aria-hidden className="text-sea">•</span><Ar text={x} /></li>)}</ul>
+                </div>}
+                {progress.timeline.length > 1 && <LevelChart p={progress} t={t} lang={lang} />}
+                <SpeakingCard s={progress.latest} t={t} title={t.lastCall} note={progress.calls > 1 ? t.fromCalls : t.estimate} change={progress.change} bare />
+              </div>
+            </Fold>
+          </div>
+        </section>
+      )}
+
+      {focus && <section className="rounded-3xl bg-sun/25 p-5">
+        <p className="text-sm font-medium">🎯 {t.focusNow}</p>
+        {lang === "ar" ? <Ar text={focus.titleAr} className="mt-1 text-xl font-bold" /> : <p className="mt-1 text-xl font-bold">{focus.titleEn}</p>}
+        {focus.seen > 0 && <p className="mt-1 text-sm">{t.seenIn.replace("{n}", String(focus.seen)).replace("{of}", String(focus.of))}</p>}
+        {focus.example && <div className="mt-3 rounded-2xl bg-card p-3"><BeforeAfter {...focus.example} t={t} /></div>}
+        {focus.tipAr && <Ar text={focus.tipAr} className="mt-3" />}
+        <button onClick={() => onPractice(focus)} className="mt-4 min-h-14 w-full rounded-xl bg-sun font-bold">▶️ {t.planPractice}</button>
+        {focus.next && <p className="mt-3 text-center text-sm text-soft">{t.thenNext} <bdi>{name(focus.next)}</bdi></p>}
+      </section>}
+
+      {due > 0 && <div className="overflow-hidden rounded-2xl bg-card"><ReviewRow n={due} t={t} lang={lang} onClick={onReview} /></div>}
+
+      {progress && <section className="rounded-3xl bg-card p-5">
+        <h2 className="font-bold">📅 {t.week}</h2>
+        <p className="mt-1 text-sm text-soft">{t.weekCalls.replace("{n}", String(week.calls))}{week.callsBefore > 0 && ` · ${t.weekBefore.replace("{n}", String(week.callsBefore))}`}</p>
+        {win && <div className="mt-3">
+          <p className="font-medium">✅ {t.weekSolved} <bdi>{week.solved.slice(0, 3).map((m) => name(m.topic)).join(lang === "ar" ? "، " : ", ")}</bdi></p>
+          <p className="mt-1 text-sm text-soft">{t.usedToSay}</p>
+          <p dir="ltr" lang="en" className="text-soft">“{win.latest.said}”</p>
+        </div>}
+        {week.owned.length > 0 && <p className="mt-3 font-medium">🏆 {t.weekOwned} <bdi dir="ltr" lang="en">{week.owned.slice(0, 3).join(", ")}</bdi></p>}
+        {!win && !week.owned.length && plan.status.unlocked && <p className="mt-3">{t.weekNoWin}</p>}
+      </section>}
+
+      <p className="text-center text-sm text-soft" aria-live="polite">
+        {plan.state === "busy" ? t.planWriting : plan.state === "error"
+          ? <>{t.planErr} <button onClick={plan.onRefresh} className="min-h-11 px-2 font-medium text-sea underline">{t.retry}</button></>
+          : !plan.status.unlocked ? t.planLeft.replace("{n}", String(plan.status.untilUnlock)) : null}
+      </p>
+      <button onClick={() => go(true)} className="flex min-h-14 w-full items-center justify-between rounded-2xl border border-line px-4 text-start">
+        <span>🗂️ <span className="font-medium">{t.archive}</span> <span className="text-sm text-soft">{t.archiveNote}</span></span><span aria-hidden className="text-soft">{lang === "ar" ? "‹" : "›"}</span>
+      </button>
     </main>
   );
 }
-
-function MistakeCard({ m, t, lang }: { m: Mistake; t: Ui; lang: Lang }) {
-  const c = m.latest, name = topics[m.topic];
-  return (
-    <details className="group overflow-hidden rounded-2xl bg-card">
-      <summary className="flex min-h-16 cursor-pointer list-none items-center justify-between gap-3 p-4">
-        <span className="min-w-0">
-          {lang === "ar" ? <Ar as="span" text={name.ar} className="block font-bold" /> : <span className="block font-bold">{name.en}</span>}
-          <span dir="ltr" lang="en" className="block text-sm text-soft">{lang === "ar" ? name.en : c.rule}</span>
-        </span>
-        <span className="flex shrink-0 items-center gap-2">
-          {m.improved
-            ? <span className="rounded-full bg-sea/15 px-2.5 py-0.5 text-sm font-medium text-sea">✅ {t.improved}</span>
-            : <span className="rounded-full bg-rose/15 px-2.5 py-0.5 text-sm font-bold text-rose tabular-nums" title={t.timesSeen}>×{m.count}</span>}
-          <span aria-hidden className="text-soft transition group-open:rotate-180">▾</span>
-        </span>
-      </summary>
-      <div className="space-y-4 border-t border-line p-4">
-        <p className="text-xs text-soft">{t.lastSeen}: {date(m.lastAt, lang)}</p>
-        <div className="rounded-xl bg-paper px-3 py-2">
-          {c.pattern && <p dir="ltr" lang="en" className="text-start font-medium">{c.pattern}</p>}
-          <Ar text={c.tipAr} />
-        </div>
-        {c.causeAr && <div><p className="text-xs font-medium text-soft">{t.whyArabic}</p><Ar text={c.causeAr} className="mt-1" /></div>}
-        <div>
-          <p className="text-xs font-medium text-soft">{t.yourSentences}</p>
-          <ul className="mt-2 space-y-3">
-            {m.examples.slice(0, 5).map((x, i) => {
-              const d = diffWords(x.said, x.natural);
-              return (
-                <li key={i} className="border-s-2 border-line ps-3">
-                  <p dir="ltr" lang="en" className="text-soft"><span aria-hidden className="me-1 text-rose">✗</span><Marked pieces={d.said} cls="text-rose line-through decoration-2" /></p>
-                  <div className="flex items-center justify-between gap-2">
-                    <p dir="ltr" lang="en" className="font-medium"><span aria-hidden className="me-1 text-sea">✓</span><Marked pieces={d.natural} cls="rounded bg-sea/15 px-0.5 text-sea" /></p>
-                    <Play text={x.natural} label={t.play} />
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-        {c.quiz?.question && <Quiz q={c.quiz} t={t} />}
-      </div>
-    </details>
-  );
-}
-
-function Empty({ text }: { text: string }) {
-  return <p className="rounded-2xl border-2 border-dashed border-line p-6 text-center text-soft">{text}</p>;
-}
-
-const date = (at: number, lang: Lang) =>
-  new Intl.DateTimeFormat(lang === "ar" ? "ar-u-ca-gregory-nu-latn" : "en", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(at);
