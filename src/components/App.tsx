@@ -17,6 +17,7 @@ import { HomeLevel, ReviewRow } from "./Speaking";
 import { ReviewView } from "./Notebook";
 import { progressFrom, verdictFor } from "@/lib/progress";
 import { loadPlan, planInputFrom, planSchema, planStatus, savePlan, type StoredPlan } from "@/lib/plan";
+import { clearMemory, learnerFrom, loadMemory, memoryFrom, remember, saveMemory, type Goal, type Memory } from "@/lib/memory";
 import { focusFrom, weekFrom, type NowFocus } from "@/lib/summary";
 
 type Notice = "noSpeech" | "err_lost" | null;
@@ -35,6 +36,7 @@ export default function App() {
   const [page, setPage] = useState<"home" | "journey" | "review">("home");
   const [nb, setNb] = useState<Notebook>(emptyNotebook);
   const [reviewing, setReviewing] = useState<{ cards: Card[]; from: "home" | "journey" } | null>(null);
+  const [memory, setMemory] = useState<Memory>(() => memoryFrom([]));
   const [ready, setReady] = useState(false);
   const [plan, setPlan] = useState<StoredPlan | null>(null);
   const [planState, setPlanState] = useState<PlanState>("idle");
@@ -58,6 +60,15 @@ export default function App() {
   const title = focusRun
     ? { ar: `${ui.ar.practiceOn}: ${focusRun.titleAr}`, en: `${ui.en.practiceOn}: ${focusRun.titleEn}` }
     : { ar: practice?.ar ?? ui.ar.free, en: practice?.en ?? ui.en.free };
+  const learner = learnerFrom(memory, progress, plan?.plan.nextLevelAr);
+  const goalOf = (f: NowFocus): Goal => ({ topic: f.topic, titleAr: f.titleAr, titleEn: f.titleEn, task: f.coach });
+  const startCall = () => {
+    setNotice(null); setFocusRun(null);
+    // A guided lesson has its own goal; every other call works on the current focus.
+    const goal = mode !== "guided" && focus ? goalOf(focus) : undefined;
+    void call.start({ mode, level, practiceId, targets, goal, rules: goal ? undefined : rules, learner });
+  };
+  const changeMemory = (m: Memory) => { saveMemory(m); setMemory(m); };
   const openJourney = () => { resetJourney(); setPage("journey"); };
 
   useEffect(() => {
@@ -66,6 +77,7 @@ export default function App() {
     const n = syncNotebook(loadNotebook(), h);
     saveNotebook(n); setNb(n);
     setPlan(loadPlan());
+    setMemory(loadMemory(h));
     setReady(true);
     try { if (localStorage.getItem("english-mentor:lang") === "en") setLang("en"); const v = localStorage.getItem("english-mentor:level"); if (isLevel(v)) setLevel(v); } catch { /* blocked */ }
     return () => job.current?.abort();
@@ -98,9 +110,19 @@ export default function App() {
       form.set("turns", JSON.stringify(r.turns.slice(-400).map((x) => ({ ...x, text: x.text.slice(0, 8000) }))));
       form.set("level", r.level);
       form.set("targets", JSON.stringify(r.targets));
+      const before = loadMemory(loadHistory());
+      form.set("context", JSON.stringify({ about: before.about, goal: r.goal && { topic: r.goal.topic, task: r.goal.task.slice(0, 400) } }));
       const res = await fetch("/api/report", { method: "POST", body: form, signal: ctl.signal });
       if (!res.ok) throw new Error(res.status === 503 ? "busy" : res.status === 429 ? "limit" : "report");
-      const item: Saved = { id: crypto.randomUUID(), at: Date.now(), title: name, turns: r.turns, report: reportSchema.parse(await res.json()), demo: r.demo, level: r.level };
+      // What the call taught Nour goes to the memory only, so removing it there really removes it.
+      const { memory: learned, ...full } = reportSchema.parse(await res.json());
+      const goal = r.goal && { topic: r.goal.topic, titleAr: r.goal.titleAr, titleEn: r.goal.titleEn };
+      const item: Saved = { id: crypto.randomUUID(), at: Date.now(), title: name, turns: r.turns, report: full, demo: r.demo, level: r.level, ...(goal ? { goal } : {}) };
+      if (!r.demo) {
+        // Read again: the learner may have edited it while the report was written.
+        const next = remember(loadMemory(loadHistory()), item.at, learned, goal && { topic: goal.topic, status: full.goal.status });
+        saveMemory(next); setMemory(next);
+      }
       const all = saveHistory(item);
       setHistory(all);
       setNb((n) => { const next = syncNotebook(n, all); saveNotebook(next); return next; });
@@ -179,7 +201,7 @@ export default function App() {
       ) : open ? (
         <ReportView saved={open} t={t} lang={lang} lost={lostNote} verdict={verdictFor(history, open)}
           hidden={hiddenKeys} onHide={(k, v) => changeNb((n) => setHidden(n, k, v))} onSaveLine={(i) => saveLine(open, i)}
-          focus={focus ? (lang === "ar" ? focus.titleAr : focus.titleEn) : undefined} next={open.id === history[0]?.id ? targets : []} onClose={() => { setOpen(null); setLostNote(false); setPage("home"); }}
+          focus={focus && !open.goal ? (lang === "ar" ? focus.titleAr : focus.titleEn) : undefined} followUp={open.id === history[0]?.id && !open.demo ? memory.last[0]?.followUpAr : undefined} next={open.id === history[0]?.id ? targets : []} onClose={() => { setOpen(null); setLostNote(false); setPage("home"); }}
           onBack={page === "journey" ? () => setOpen(null) : undefined} />
       ) : page === "review" && reviewing ? (
         <ReviewView cards={reviewing.cards} nextAt={nextDue(nb)} t={t} lang={lang}
@@ -189,9 +211,10 @@ export default function App() {
         <Journey progress={progress} week={weekFrom(history)} focus={focus} due={due.length} t={t} lang={lang}
           plan={{ stored: plan, status, state: planState, onRefresh: () => { planFailed.current = false; void writePlan(history, level, targets); } }}
           archive={{ history, mistakes, nb, onHide: (k, v) => changeNb((n) => setHidden(n, k, v)), onOpen: setOpen,
-            onClear: () => { clearHistory(); setHistory([]); clearNotebook(); setNb(emptyNotebook()); savePlan(null); setPlan(null); planFailed.current = false; } }}
+            onClear: () => { clearHistory(); setHistory([]); clearNotebook(); setNb(emptyNotebook()); savePlan(null); setPlan(null); clearMemory(); setMemory(memoryFrom([])); planFailed.current = false; } }}
+          memory={memory} onMemory={changeMemory}
           onReview={() => startReview("journey")}
-          onPractice={(f) => { setNotice(null); setFocusRun(f); void call.start("free", level, undefined, targets, { topic: f.topic, task: f.coach.slice(0, 400) }); }}
+          onPractice={(f) => { setNotice(null); setFocusRun(f); void call.start({ mode: "free", level, targets, goal: goalOf(f), chosen: true, learner }); }}
           onBack={() => setPage("home")} />
       ) : (
         <main className="flex flex-1 flex-col">
@@ -206,7 +229,7 @@ export default function App() {
                 <p className="mx-auto mt-5 max-w-sm text-sm text-soft">{t.noLevelYet}</p>
                 {due.length > 0 && <div className="mx-auto mt-3 max-w-sm overflow-hidden rounded-2xl bg-card"><ReviewRow n={due.length} t={t} lang={lang} onClick={() => startReview("home")} /></div>}
               </>}
-            <button onClick={() => { setNotice(null); setFocusRun(null); void call.start(mode, level, practiceId, targets, undefined, rules); }}
+            <button onClick={startCall}
               className="orb mx-auto mt-8 grid size-44 place-items-center rounded-full bg-sun text-2xl font-bold shadow-[0_0_0_14px_#ffb23833] hover:shadow-[0_0_0_20px_#ffb23833] active:scale-95">{t.start}</button>
             {alertText && <p role="alert" className="mt-8 rounded-xl bg-card p-4 text-rose">{alertText}</p>}
           </section>

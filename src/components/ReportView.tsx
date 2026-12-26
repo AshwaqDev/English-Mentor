@@ -10,8 +10,10 @@ import { SpeakingCard, TrendChip } from "./Speaking";
 
 const SHOW_CORRECTIONS = 3, SHOW_UPGRADES = 2;
 
-export default function ReportView({ saved, t, lang, lost, next, verdict, focus, hidden, onHide, onSaveLine, onClose, onBack }: {
+export default function ReportView({ saved, t, lang, lost, next, followUp, verdict, focus, hidden, onHide, onSaveLine, onClose, onBack }: {
   saved: Saved; t: Ui; lang: Lang; lost: boolean; next: string[]; verdict: Verdict | null; focus?: string;
+  /** What Nour will ask about in the next call. */
+  followUp?: string;
   /** Keys of notebook phrases the learner marked as already known. */
   hidden: Set<string>; onHide: (key: string, hidden: boolean) => void;
   /** Saves one of Nour's lines from the transcript; resolves false if it failed. */
@@ -44,6 +46,10 @@ export default function ReportView({ saved, t, lang, lost, next, verdict, focus,
           {verdict && <><TrendChip trend={verdict.trend} t={t} /><span>{t[`v_${verdict.trend}`]}</span></>}
         </div>}
         {verdict && verdict.trend !== "up" && focus && <p className="mt-2 text-sm">{t[`v_${verdict.trend}Note`]} <b>{focus}</b></p>}
+        {saved.goal && r.goal && <div className="mt-3 border-t border-ink/10 pt-3 text-sm">
+          <p>🎯 {t.callGoal} <b><bdi>{lang === "ar" ? saved.goal.titleAr : saved.goal.titleEn}</bdi></b> · {t[`goal_${r.goal.status}`]}</p>
+          {r.goal.noteAr && <Ar text={r.goal.noteAr} className="mt-1" />}
+        </div>}
         {r.strengthsAr[0] && <p className="mt-2 flex gap-1.5 text-sm"><span aria-hidden className="text-sea">✓</span><Ar as="span" text={r.strengthsAr[0]} /></p>}
       </section>
 
@@ -75,12 +81,15 @@ export default function ReportView({ saved, t, lang, lost, next, verdict, focus,
         <ul className="mt-3 divide-y divide-line rounded-2xl bg-card px-4">{r.targets.map((x, i) => <Target key={i} x={x} t={t} />)}</ul>
       </section>}
 
-      {next.length > 0 && !saved.demo && <section className="rounded-2xl border-2 border-dashed border-sea/40 p-4">
+      {(next.length > 0 || followUp) && !saved.demo && <section className="rounded-2xl border-2 border-dashed border-sea/40 p-4">
         <h2 className="font-bold">📅 {t.nextTitle}</h2>
-        <p className="mt-1 text-sm text-soft">{t.exprNote}</p>
-        <ul dir="ltr" className="mt-2 flex flex-wrap gap-2">
-          {next.map((x) => <li key={x} lang="en" className="rounded-xl bg-sea/10 px-3 py-1 font-medium text-sea">{x}</li>)}
-        </ul>
+        {followUp && <p className="mt-1">{t.willAsk} <bdi className="font-medium">{followUp}</bdi></p>}
+        {next.length > 0 && <>
+          <p className="mt-1 text-sm text-soft">{t.exprNote}</p>
+          <ul dir="ltr" className="mt-2 flex flex-wrap gap-2">
+            {next.map((x) => <li key={x} lang="en" className="rounded-xl bg-sea/10 px-3 py-1 font-medium text-sea">{x}</li>)}
+          </ul>
+        </>}
       </section>}
 
       <div className="divide-y divide-line rounded-2xl bg-card px-4">

@@ -1,8 +1,11 @@
 import type { Level } from "@/content/levels";
+import type { Topic } from "@/content/topics";
 import type { StoredReport, Turn } from "./report-schema";
 
 // Local phase only: moves to a per-person database in production.
-export interface Saved { id: string; at: number; title: { ar: string; en: string }; turns: Turn[]; report: StoredReport; demo: boolean; level?: Level }
+export interface Saved { id: string; at: number; title: { ar: string; en: string }; turns: Turn[]; report: StoredReport; demo: boolean; level?: Level;
+  /** What the call set out to practise. */
+  goal?: { topic: Topic; titleAr: string; titleEn: string } }
 const KEY = "english-mentor:history";
 
 export function loadHistory(): Saved[] {

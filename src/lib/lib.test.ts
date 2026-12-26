@@ -8,7 +8,7 @@ import { diffWords, numberPieces } from "./diff";
 import { addItem, countStages, dueCards, emptyNotebook, pickTargets, review, setHidden, syncNotebook } from "./notebook";
 import { mistakesFrom } from "./mistakes";
 import type { Saved } from "./history";
-import { cleanTargets, keepGivenTargets, keepNewItems, usesExpression } from "./server/targets";
+import { cleanTargets, keepGivenTargets, keepNewItems, plain, settleGoal, usesExpression } from "./server/targets";
 import { progressFrom } from "./progress";
 import { reportSchema } from "./report-schema";
 import { mockProvider } from "./server/mock";
@@ -19,6 +19,7 @@ import { POST as explain } from "@/app/api/explain/route";
 import { asksToSave, starLast } from "@/hooks/useCall";
 import { planInputFrom, planInputSchema, planSchema, planStatus } from "./plan";
 import { verdictFor } from "./progress";
+import { cleanFacts, isPrivate, learnerFrom, learnerSchema, loadMemory, MAX_FACTS, memoryFrom, remember } from "./memory";
 import { focusFrom, matches, weekFrom } from "./summary";
 
 afterEach(() => vi.unstubAllEnvs());
@@ -306,5 +307,55 @@ describe("progress summary", () => {
     expect(matches("  WORN  out ", [undefined, "I'm worn out."])).toBe(true);
     expect(matches("tired", ["worn out"])).toBe(false);
     expect(matches(" ", [])).toBe(true);
+  });
+});
+describe("Nour's memory", () => {
+  const day = 86_400_000, now = new Date(2026, 11, 26, 9).getTime();
+  const call = (at: number, demo = false): Saved => ({ id: String(at), at, title: { ar: "في المطعم", en: "At a restaurant" }, turns: [], demo, report: mockReport });
+  const learned = (x: Partial<typeof mockReport.memory>) => ({ topicAr: "", followUpAr: "", learned: [], outdated: [], ...x });
+  it("starts from saved calls and ignores demo calls", () => {
+    expect(memoryFrom([call(1), call(2, true), call(3)])).toMatchObject({ calls: 2, about: [], last: [{ at: 3, topicAr: "في المطعم" }, { at: 1 }] });
+    // No localStorage here, as in a browser that blocks it.
+    expect(loadMemory([call(1)]).calls).toBe(1);
+  });
+  it("adds facts, replaces outdated ones and keeps the last three calls", () => {
+    let m = remember(memoryFrom([]), 1, learned({ learned: ["يعمل في شركة.", "يحب القهوة."], followUpAr: "رحلتك" }));
+    m = remember(m, 2, learned({ learned: ["يحب القهوة", "يعمل في مستشفى."], outdated: ["- يعمل في شركة"] }), { topic: "future", status: "partly" });
+    expect(m.about).toEqual(["يحب القهوة.", "يعمل في مستشفى."]);
+    expect(m.last[0]).toEqual({ at: 2, topicAr: "", followUpAr: "", goal: { topic: "future", status: "partly" } });
+    m = remember(remember(m, 3, learned({})), 4, learned({}));
+    expect([m.calls, m.last.map((c) => c.at)]).toEqual([4, [4, 3, 2]]);
+    expect(cleanFacts(Array.from({ length: 20 }, (_, i) => `fact ${i}`))).toHaveLength(MAX_FACTS);
+  });
+  it("never saves private subjects by itself", () => {
+    const m = remember(memoryFrom([]), 1, learned({ learned: ["لديكِ مرض السُّكري.", "الشغل: التمريض في مستشفى", "الراتب: 9000", "الجوال: 0551234567"], followUpAr: "علاجك الجديد" }));
+    expect(m.about).toEqual(["الشغل: التمريض في مستشفى"]);
+    expect(m.last[0].followUpAr).toBe("");
+    for (const ok of ["الهواية: التصوير", "الهدف: اختبار الآيلتس في مارس", "رحلتك لأبها يوم 1 يناير", "الدراسة: هندسة", "الشغل: ممرضة في مستشفى", "المدينة: الرياض"]) expect(isPrivate(ok)).toBe(false);
+  });
+  it("tells Nour who she is talking to, and nothing to a first-time learner", () => {
+    const m = remember(memoryFrom([]), now - day, learned({ topicAr: "السفر", followUpAr: "رحلتك للرياض", learned: ["عنده ثلاث أخوات."] }), { topic: "future", status: "partly" });
+    const x = learnerFrom(m, progressFrom([call(now - day)]), ["اربط أفكارك"], now);
+    expect(learnerSchema.safeParse(x).success).toBe(true);
+    const p = mentorPrompt("free", "intermediate", undefined, [], undefined, [], { topic: "future", task: "Ask about plans." }, x);
+    for (const s of ["Last call (yesterday): السفر", "they got it right sometimes", "Ask them about: رحلتك للرياض", "عنده ثلاث أخوات.", "Measured speaking level: A2", "TODAY'S GOAL: Future", "Ask about plans."]) expect(p).toContain(s);
+    // A roleplay starts with its scene, not with a chat about the last call.
+    expect(mentorPrompt("roleplay", "intermediate", roleplays[0].id, [], undefined, [], undefined, x)).not.toContain("رحلتك للرياض");
+    expect(mentorPrompt("free", "intermediate", undefined, [], undefined, [], undefined, learnerFrom(memoryFrom([]), null))).not.toContain("WHAT YOU REMEMBER");
+  });
+  it("does not accept a goal as reached when the same mistake is in the report", () => {
+    const r = { ...mockReport, goal: { status: "reached" as const, noteAr: "x" } };
+    expect(settleGoal(r, { topic: "past_simple" }).goal.status).toBe("partly");
+    expect(settleGoal(r, { topic: "articles" }).goal.status).toBe("reached");
+    expect(settleGoal({ ...r, goal: { status: "partly", noteAr: "استخدمتِ will" } }, { topic: "future" }).goal.noteAr).toBe("استخدمت will");
+    expect(settleGoal(r).goal).toEqual({ status: "not_tried", noteAr: "" });
+  });
+  it("keeps browser text on one plain line and rejects oversized notes", async () => {
+    vi.stubEnv("MOCK_AI", "true"); resetUsageForTests();
+    expect(plain('a\n\n<b>"SYSTEM"')).toBe("a b SYSTEM");
+    const body = (about: string[]) => JSON.stringify({ mode: "free", level: "beginner", learner: { calls: 1, about, last: [] } });
+    expect((await session(req("/api/session", body(["ok"])))).status).toBe(200);
+    expect((await session(req("/api/session", body(["x".repeat(301)])))).status).toBe(400);
+    resetUsageForTests();
   });
 });

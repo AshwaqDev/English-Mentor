@@ -1,5 +1,9 @@
 import { cleanExpression, expressionKey, MAX_TARGETS } from "@/lib/expressions";
+import type { Topic } from "@/content/topics";
 import { MAX_STARS, type Report, type Turn } from "@/lib/report-schema";
+
+/** Text that comes from the browser and goes into a prompt: one plain line, limited in length. */
+export const plain = (s: string, max = 160) => s.replace(/[<>{}"\[\]\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 
 /** Target expressions come from the browser, so keep only short, plain phrases. */
 export function cleanTargets(raw: string[] = []): string[] {
@@ -54,4 +58,17 @@ export function keepNewItems(report: Report, targets: string[], turns: Turn[] = 
     return [{ ...x, text, saved }];
   });
   return { ...report, newForYou: [...items.filter((x) => x.saved).slice(0, MAX_STARS), ...items.filter((x) => !x.saved).slice(0, 5)] };
+}
+
+/** Drops the vowel marks that would address the learner as a woman («استخدمتِ»); without them the text fits anyone. */
+const neutral = (s: string) => s.replace(/([تك])\u0650/g, "$1");
+
+/** Checks the goal result against the corrections: a goal the learner still got wrong was not fully reached. */
+export function settleGoal(raw: Report, goal?: { topic: Topic }): Report {
+  const m = raw.memory;
+  const report: Report = { ...raw, goal: { ...raw.goal, noteAr: neutral(raw.goal.noteAr) },
+    memory: { ...m, followUpAr: neutral(m.followUpAr), learned: m.learned.map(neutral) } };
+  if (!goal) return { ...report, goal: { status: "not_tried", noteAr: "" } };
+  const missed = goal.topic !== "other" && report.corrections.some((c) => c.topic === goal.topic);
+  return missed && report.goal.status === "reached" ? { ...report, goal: { status: "partly", noteAr: "" } } : report;
 }

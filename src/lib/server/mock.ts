@@ -2,7 +2,7 @@ import type { AiProvider } from "./provider";
 
 export const mockProvider: AiProvider = {
   async createSession() { return { provider: "mock" }; },
-  async createReport(_level, _turns, targets) {
+  async createReport(_level, _turns, targets, context) {
     await new Promise((r) => setTimeout(r, 900));
     return {
       takeawayAr: "مع yesterday الفعل يصير ماضي: I went",
@@ -28,6 +28,8 @@ export const mockProvider: AiProvider = {
         { text: "catch up with", kind: "phrase" as const, meaningAr: "تلتقي بأحد وتتكلمون عن آخر الأخبار", example: "Did you catch up with your friends this weekend?", cefr: "B1" as const, saved: false },
       ],
       targets: targets.map((expression, i) => ({ expression, status: i === 0 ? "owned" as const : "not_used" as const, evidence: "" })),
+      goal: context?.goal ? { status: "partly" as const, noteAr: "تجريبي: استخدمتها صح مرة، وأخطأت مرة." } : { status: "not_tried" as const, noteAr: "" },
+      memory: { topicAr: "زيارة السوق", followUpAr: "السوق مع أخوك", learned: ["عنده أخ يروح معه السوق."], outdated: [] },
     };
   },
   async explain(_level, sentence) {

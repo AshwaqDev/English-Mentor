@@ -5,6 +5,8 @@ import { topics } from "@/content/topics";
 import type { planStatus, StoredPlan } from "@/lib/plan";
 import type { Progress } from "@/lib/progress";
 import type { NowFocus, Week } from "@/lib/summary";
+import type { Memory } from "@/lib/memory";
+import MemoryCard from "./Memory";
 import Archive, { BeforeAfter, resetArchive } from "./Archive";
 import { Ar, Fold } from "./ReportView";
 import { LevelBar, LevelChart, ReviewRow, SpeakingCard, TrendChip } from "./Speaking";
@@ -19,8 +21,8 @@ export const resetJourney = () => { inArchive = false; resetArchive(); };
  * Progress in one short page that never grows: where you are, what changed this week, and the one
  * thing to do now. Everything else waits in the archive.
  */
-export default function Journey({ progress, week, focus, due, plan, archive, t, lang, onReview, onPractice, onBack }: {
-  progress: Progress | null; week: Week; focus: NowFocus | null; due: number; archive: ArchiveProps; t: Ui; lang: Lang;
+export default function Journey({ progress, week, focus, due, plan, archive, memory, onMemory, t, lang, onReview, onPractice, onBack }: {
+  progress: Progress | null; week: Week; focus: NowFocus | null; due: number; archive: ArchiveProps; memory: Memory; onMemory: (m: Memory) => void; t: Ui; lang: Lang;
   plan: { stored: StoredPlan | null; status: ReturnType<typeof planStatus>; state: PlanState; onRefresh: () => void };
   onReview: () => void; onPractice: (f: NowFocus) => void; onBack: () => void;
 }) {
@@ -90,6 +92,7 @@ export default function Journey({ progress, week, focus, due, plan, archive, t, 
           ? <>{t.planErr} <button onClick={plan.onRefresh} className="min-h-11 px-2 font-medium text-sea underline">{t.retry}</button></>
           : !plan.status.unlocked ? t.planLeft.replace("{n}", String(plan.status.untilUnlock)) : null}
       </p>
+      {memory.calls > 0 && <MemoryCard memory={memory} t={t} onChange={onMemory} />}
       <button onClick={() => go(true)} className="flex min-h-14 w-full items-center justify-between rounded-2xl border border-line px-4 text-start">
         <span>🗂️ <span className="font-medium">{t.archive}</span> <span className="text-sm text-soft">{t.archiveNote}</span></span><span aria-hidden className="text-soft">{lang === "ar" ? "‹" : "›"}</span>
       </button>

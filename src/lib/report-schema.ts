@@ -57,6 +57,8 @@ export const newItemSchema = z.object({
   cefr: z.enum(cefrLevels).describe("CEFR level of the item"),
   saved: z.boolean().describe("True only if it comes from a line the learner saved (MENTOR ⭐)"),
 });
+export const goalStatuses = ["reached", "partly", "not_yet", "not_tried"] as const;
+export type GoalStatus = (typeof goalStatuses)[number];
 export const reportSchema = z.object({
   takeawayAr: z.string().describe("The single most useful thing to remember, one short Arabic sentence naming the English word or pattern"),
   summaryAr: z.string().describe("Two warm, honest sentences in simple Arabic"),
@@ -66,6 +68,16 @@ export const reportSchema = z.object({
   upgrades: z.array(upgrade).describe("Up to 5 correct but basic sentences, each said more naturally; empty if none"),
   targets: z.array(target).describe("One entry per given target expression; empty if none were given"),
   newForYou: z.array(newItemSchema).describe("One item per saved line (MENTOR ⭐), then up to 5 useful words, phrases or question forms Nour used that are likely new to the learner; empty if none"),
+  goal: z.object({
+    status: z.enum(goalStatuses).describe("How the learner did on the goal of this call; not_tried if no goal was given"),
+    noteAr: z.string().describe("One short, simple Arabic sentence to the learner on how the goal went, or empty if no goal was given"),
+  }),
+  memory: z.object({
+    topicAr: z.string().describe("What the call was mainly about, in 2 to 8 Arabic words; empty if nothing in particular"),
+    followUpAr: z.string().describe("One thing in the learner's life to ask about next time, as a short Arabic phrase with its real date if it has one; empty if none"),
+    learned: z.array(z.string()).describe("Up to 4 new lasting facts about the learner, each a short Arabic label and value such as «الشغل: التمريض في مستشفى»; nothing about health, religion, politics or money; empty if none"),
+    outdated: z.array(z.string()).describe("Entries of <known_about_learner> that are no longer true or are replaced by a learned fact, copied exactly; empty if none"),
+  }),
 });
 export type Report = z.infer<typeof reportSchema>;
 export type Speaking = Report["speaking"];
@@ -78,7 +90,9 @@ export const skills = ["grammar", "vocabulary", "fluency"] as const;
  * Shape of reports already saved in browsers. Fields added later are optional,
  * so old reports keep opening.
  */
-export type StoredReport = Omit<Report, "speaking" | "corrections" | "upgrades" | "targets" | "takeawayAr" | "newForYou"> & {
+export type StoredReport = Omit<Report, "speaking" | "corrections" | "upgrades" | "targets" | "takeawayAr" | "newForYou" | "goal" | "memory"> & {
+  /** Only shown for calls that had a goal. What the call taught Nour goes to the memory, not here. */
+  goal?: Report["goal"];
   takeawayAr?: string;
   /** Reports made before recordings were dropped also judged pronunciation from audio. */
   speaking?: Speaking & { pronunciation?: number };

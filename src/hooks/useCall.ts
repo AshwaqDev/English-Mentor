@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { pauseMs, type Level } from "@/content/levels";
 import type { Mode } from "@/content/practice";
 import type { Topic } from "@/content/topics";
-import { CALL_SECONDS, START_CUE } from "@/lib/limits";
+import type { Goal, Learner } from "@/lib/memory";
+import { CALL_SECONDS, START_CUE, WRAP_CUE, WRAP_SECONDS } from "@/lib/limits";
 import { MAX_STARS, type Turn } from "@/lib/report-schema";
 import { createVoice } from "@/lib/voice";
 import { AudioEngine } from "@/lib/voice/audio";
@@ -13,9 +14,18 @@ export type Status = "idle" | "connecting" | "reconnecting" | "listening" | "thi
 export type CallError = "no_key" | "limit" | "site_limit" | "provider" | "network" | "lost" | "audio";
 export type MicState = "on" | "denied" | "missing" | "busy" | "off";
 /** A call ends with text only: the learner's voice is streamed to Nour live and never recorded. */
-export interface CallResult { level: Level; targets: string[]; turns: Turn[]; lost: boolean; demo: boolean }
+export interface CallResult { level: Level; targets: string[]; goal?: Goal; turns: Turn[]; lost: boolean; demo: boolean }
 
-interface Live { level: Level; targets: string[]; engine: AudioEngine; voice?: VoiceSession; demo: boolean; ended: boolean }
+export interface CallSetup {
+  mode: Mode; level: Level; practiceId?: string; targets: string[];
+  /** The one thing this call practises. `chosen` is true when the learner tapped "practise this". */
+  goal?: Goal; chosen?: boolean;
+  /** Old mistakes to bring up when there is no goal. */
+  rules?: { topic: Topic; example: string }[];
+  learner?: Learner;
+}
+
+interface Live { level: Level; targets: string[]; goal?: Goal; wrapped: boolean; engine: AudioEngine; voice?: VoiceSession; demo: boolean; ended: boolean }
 
 export function useCall(onEnd: (r: CallResult) => void) {
   const [status, setStatusState] = useState<Status>("idle");
@@ -34,6 +44,8 @@ export function useCall(onEnd: (r: CallResult) => void) {
   const mutedRef = useRef(false);
   const generating = useRef(false);
   const dropping = useRef(false);
+  /** Nour's closing words start a new line instead of continuing her last one. */
+  const newLine = useRef(false);
   const lastVoice = useRef(0);
   const heard = useRef(false);
   const deadline = useRef(0);
@@ -76,26 +88,27 @@ export function useCall(onEnd: (r: CallResult) => void) {
     l.engine.close();
     setStatus("idle");
     const clean = turnsRef.current.map((t) => ({ ...t, text: t.text.trim() })).filter((t) => t.text);
-    onEndRef.current({ level: l.level, targets: l.targets, turns: clean, lost, demo: l.demo });
+    onEndRef.current({ level: l.level, targets: l.targets, goal: l.goal, turns: clean, lost, demo: l.demo });
   }, [setStatus]);
 
-  const start = useCallback(async (mode: Mode, level: Level, practiceId?: string, targets: string[] = [], focus?: { topic: Topic; task: string }, rules: { topic: Topic; example: string }[] = []) => {
+  const start = useCallback(async ({ mode, level, practiceId, targets, goal, chosen, rules, learner }: CallSetup) => {
     if (live.current) return;
     setError(null); setMuted(false); mutedRef.current = false; setQuiet(false); setDemo(false);
     turnsRef.current = []; setTurns([]); setLeft(CALL_SECONDS); deadline.current = 0;
-    generating.current = dropping.current = heard.current = false;
+    generating.current = dropping.current = heard.current = newLine.current = false;
     let engine: AudioEngine;
     try { engine = new AudioEngine(); } catch { setError("audio"); return; }
-    const l: Live = { level, targets, engine, demo: false, ended: false };
+    const l: Live = { level, targets, goal, wrapped: false, engine, demo: false, ended: false };
     live.current = l;
     setStatus("connecting");
     engine.onDrained = () => { if (statusRef.current === "speaking" && !generating.current) setStatus("listening"); };
 
+    const point = goal && { topic: goal.topic, task: goal.task.slice(0, 400) };
     let ready = false;
     // Ask for the token while the microphone prompt is still on screen.
     const grant = fetch("/api/session", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode, level, practiceId, targets, focus, rules }), signal: AbortSignal.timeout(20_000),
+      body: JSON.stringify({ mode, level, practiceId, targets, [chosen ? "focus" : "goal"]: point, rules, learner }), signal: AbortSignal.timeout(20_000),
     }).then(async (res) => {
       const data = await res.json().catch(() => ({ error: "provider" }));
       if (!res.ok) throw new Error(data.error ?? "provider");
@@ -133,7 +146,11 @@ export function useCall(onEnd: (r: CallResult) => void) {
             if (dropping.current) return;
             heard.current = false; setQuiet(false); setStatus("speaking"); engine.play(pcm);
           },
-          onText: (role, text) => { if (!l.ended && !(role === "mentor" && dropping.current)) addText(role, text); },
+          onText: (role, text) => { 
+            if (l.ended || (role === "mentor" && dropping.current)) return;
+            addText(role, text, role === "mentor" && newLine.current);
+            if (role === "mentor") newLine.current = false;
+          },
           onInterrupted: () => { if (l.ended) return; generating.current = dropping.current = false; engine.flush(); setStatus("listening"); },
           onGenerated: () => {
             if (l.ended) return;
@@ -204,6 +221,12 @@ export function useCall(onEnd: (r: CallResult) => void) {
       const s = Math.max(0, Math.ceil((deadline.current - Date.now()) / 1000));
       setLeft(s);
       if (s === 0) { finish(); return; }
+      // Near the end, Nour says how it went. Wait for a quiet moment so the learner is not cut off.
+      const l = live.current;
+      if (!l.wrapped && s <= WRAP_SECONDS && s > 15 && statusRef.current === "listening" && !l.engine.playing && Date.now() - Math.max(lastVoice.current, quietSince.current) > 2500) {
+        l.wrapped = newLine.current = true;
+        l.voice?.sendText(WRAP_CUE);
+      }
       const waited = Date.now() - quietSince.current;
       if (statusRef.current === "thinking" && waited > 10_000) setStatus("listening");
       if (statusRef.current === "listening") setQuiet(!mutedRef.current && waited > 12_000);

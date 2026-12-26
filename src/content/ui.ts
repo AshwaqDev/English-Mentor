@@ -9,7 +9,7 @@ const ar = {
   skill_grammar: "القواعد", skill_vocabulary: "المفردات", skill_fluency: "الطلاقة", skill_pronunciation: "النطق", notRated: "غير مقيّم", levelPath: "مستواك عبر المكالمات",
   cefr_A1: "مبتدئ", cefr_A2: "أساسي", cefr_B1: "متوسط", cefr_B2: "فوق المتوسط", cefr_C1: "متقدم", cefr_C2: "متمكن", kind_phrasing: "صياغة", examples: "أمثلة",
   start: "ابدأ", history: "مكالماتك السابقة", clear: "امسح السجل", clearSure: "تأكيد مسح كل السجل", cancel: "إلغاء", back: "رجوع",
-  privacy: "صوتك يُرسل إلى Google مباشرة أثناء المكالمة فقط، ولا يُسجَّل أبدًا. التقرير يُكتب من نص المحادثة، ويبقى محفوظًا في هذا المتصفح.",
+  privacy: "صوتك يُرسل إلى Google مباشرة أثناء المكالمة فقط، ولا يُسجَّل أبدًا. التقرير يُكتب من نص المحادثة، ويبقى محفوظًا في هذا المتصفح. نور تحفظ هنا ملاحظات قصيرة عنك، وتُرسل إلى Google مع كل مكالمة. تقدر تعدّلها أو تمسحها من «تقدّمي».",
   connecting: "جاري الاتصال", reconnecting: "نعيد الاتصال", listening: "أسمعك، تكلّم", thinking: "نور تفكر", speaking: "نور تتكلم", mutedS: "الميكروفون مكتوم",
   end: "إنهاء المكالمة", mute: "كتم", unmute: "إلغاء الكتم", stop: "أوقف الرد", type: "اكتب رسالة…", send: "إرسال", you: "أنت", mentor: "نور",
   timeLeft: "الوقت المتبقي", demo: "وضع تجريبي: ردود ثابتة، ولا يفهم كلامك.", transcript: "نص المحادثة",
@@ -52,6 +52,9 @@ const ar = {
   kind_calls: "المكالمات", kind_mistakes: "الأخطاء", kind_phrases: "العبارات",
   seenIn: "ظهرت في {n} من آخر {of} مكالمات.", thenNext: "بعدها:", week: "آخر 7 أيام", weekCalls: "عدد المكالمات: {n}", weekBefore: "الأسبوع اللي قبله: {n}",
   weekSolved: "أخطاء اختفت:", usedToSay: "كنت تقول:", weekOwned: "عبارات صارت لك:", weekNoWin: "ما اختفى خطأ هالأسبوع. ركّز على نقطة وحدة وتلاحظ الفرق.",
+  callGoal: "هدف المكالمة:", goal_reached: "✅ أتقنته اليوم", goal_partly: "🟡 قرّبت", goal_not_yet: "🔁 يحتاج تدريب أكثر", goal_not_tried: "ما جا وقته اليوم",
+  willAsk: "نور بتسألك عن:", memTitle: "وش تتذكر نور عنك", memNote: "نور تستخدم هذا عشان تكمّل معك من آخر مكالمة. تقدر تعدّل أي شيء أو تمسحه.",
+  memEdit: "عدّل", memRemove: "امسح", memAdd: "أضف", memAddHint: "شيء تبي نور تعرفه عنك", memClear: "امسح كل ما تتذكره نور",
 };
 const en: typeof ar = {
   switch: "العربية", title: "Speak English with Nour", sub: "Talk freely. If you get stuck, ask in Arabic.",
@@ -64,7 +67,7 @@ const en: typeof ar = {
   skill_grammar: "Grammar", skill_vocabulary: "Vocabulary", skill_fluency: "Fluency", skill_pronunciation: "Pronunciation", notRated: "Not rated", levelPath: "Your level over calls",
   cefr_A1: "Beginner", cefr_A2: "Elementary", cefr_B1: "Intermediate", cefr_B2: "Upper intermediate", cefr_C1: "Advanced", cefr_C2: "Proficient", kind_phrasing: "Phrasing", examples: "Examples",
   start: "Start", history: "Your past calls", clear: "Clear history", clearSure: "Confirm: clear all history", cancel: "Cancel", back: "Back",
-  privacy: "Your voice goes to Google live during the call only and is never recorded. The report is written from the conversation text and stays in this browser.",
+  privacy: "Your voice goes to Google live during the call only and is never recorded. The report is written from the conversation text and stays in this browser. Nour keeps short notes about you here, and they are sent to Google with each call. You can edit or clear them in My progress.",
   connecting: "Connecting", reconnecting: "Reconnecting", listening: "Listening, go ahead", thinking: "Nour is thinking", speaking: "Nour is speaking", mutedS: "Microphone muted",
   end: "End call", mute: "Mute", unmute: "Unmute", stop: "Stop reply", type: "Type a message…", send: "Send", you: "You", mentor: "Nour",
   timeLeft: "Time left", demo: "Demo mode: fixed replies, it does not understand you.", transcript: "Conversation transcript",
@@ -107,6 +110,9 @@ const en: typeof ar = {
   kind_calls: "Calls", kind_mistakes: "Mistakes", kind_phrases: "Phrases",
   seenIn: "In {n} of your last {of} calls.", thenNext: "After that:", week: "Last 7 days", weekCalls: "Calls: {n}", weekBefore: "The week before: {n}",
   weekSolved: "Mistakes that stopped:", usedToSay: "You used to say:", weekOwned: "Phrases you now own:", weekNoWin: "No mistake stopped this week. Work on one point and you'll notice the difference.",
+  callGoal: "Goal of this call:", goal_reached: "✅ You got it today", goal_partly: "🟡 Almost there", goal_not_yet: "🔁 Needs more practice", goal_not_tried: "It didn't come up today",
+  willAsk: "Nour will ask you about:", memTitle: "What Nour remembers about you", memNote: "Nour uses this to pick up where you left off. You can change or remove anything.",
+  memEdit: "Edit", memRemove: "Remove", memAdd: "Add", memAddHint: "Something Nour should know about you", memClear: "Clear everything Nour remembers",
 };
 export const ui = { ar, en };
 export type Lang = keyof typeof ui;

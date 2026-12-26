@@ -1,5 +1,6 @@
 import { ApiError, EndSensitivity, GoogleGenAI, Modality, ThinkingLevel } from "@google/genai";
 import { z } from "zod";
+import { topics } from "@/content/topics";
 import { CALL_SECONDS } from "../limits";
 import { newItemSchema, reportSchema } from "../report-schema";
 import { planSchema } from "../plan";
@@ -55,9 +56,11 @@ export const geminiProvider: AiProvider = {
     return { provider: "gemini", token: token.name, model };
   },
 
-  async createReport(level, turns, targets) {
+  async createReport(level, turns, targets, context) {
     const transcript = turns.map((t) => `${t.role === "user" ? "LEARNER" : t.star ? "MENTOR ⭐" : "MENTOR"}: ${t.text}`).join("\n");
-    const text = `<target_expressions>\n${targets.map((x) => `- ${x}`).join("\n") || "(none)"}\n</target_expressions>\n<transcript>\n${transcript}\n</transcript>`;
+    const goal = context?.goal, today = new Intl.DateTimeFormat("en-GB", { dateStyle: "full", timeZone: "Asia/Riyadh" }).format(new Date());
+    const about = `<today>${today}</today>\n<call_goal>\n${goal ? `${goal.topic === "other" ? "Speaking skill" : topics[goal.topic].en} (topic: ${goal.topic}). ${goal.task}` : "(none)"}\n</call_goal>\n<known_about_learner>\n${context?.about.map((x) => `- ${x}`).join("\n") || "(nothing yet)"}\n</known_about_learner>`;
+    const text = `${about}\n<target_expressions>\n${targets.map((x) => `- ${x}`).join("\n") || "(none)"}\n</target_expressions>\n<transcript>\n${transcript}\n</transcript>`;
     return generate("report", reportSchema, reportPrompt(level), text);
   },
 

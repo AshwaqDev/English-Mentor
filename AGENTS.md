@@ -31,7 +31,7 @@ Flash models for reports).
 
 ## Where things are
 - `src/content/` – practice scenarios, levels, grammar topics, and ALL screen text (`ui.ts`, Arabic + English)
-- `src/components/` – screens: App (home), CallView, ReportView, Journey (progress page), Archive, Notebook (review), Speaking
+- `src/components/` – screens: App (home), CallView, ReportView, Journey (progress page), Archive, Memory, Notebook (review), Speaking
 - `src/hooks/useCall.ts` – call state: mic, playback, interrupt, timer
 - `src/lib/voice/` – voice session: Gemini Live adapter and mock adapter
 - `src/lib/server/` – AiProvider (Gemini + mock), prompts, request guard, usage limits
